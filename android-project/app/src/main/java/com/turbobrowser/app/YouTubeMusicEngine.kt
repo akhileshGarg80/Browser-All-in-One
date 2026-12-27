@@ -51,7 +51,7 @@ object TurboAppCatalog {
             id = "app-turbo-saver",
             name = "Turbo Saver",
             shortName = "Saver",
-            subtitle = "Download Reels, YouTube, X, Pinterest, Audio & Images HD",
+            subtitle = "YouTube, Instagram, X, TikTok, FB, Reddit, Music MP3 & 1000+ sites",
             appUri = BrowserStore.APP_URI_TURBO_SAVER,
             iconRes = R.drawable.ic_turbo_saver,
             badgeText = "SAVER",

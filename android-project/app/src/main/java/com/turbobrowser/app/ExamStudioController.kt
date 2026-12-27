@@ -78,6 +78,8 @@ class ExamStudioController(
     private var signStrokeWidth: Float = 8f
     private var signPadView: SignaturePadView? = null
     private var sourceSignPhoto: Bitmap? = null
+    private var cachedSignCleanBmp: Bitmap? = null
+    private var cachedSignCleanKey: String = ""
     private var autoWhitenSign: Boolean = true
     private var signFormat: ExamImageFormat = ExamImageFormat.JPG
     private var signSizeMode: ExamSizeMode = ExamSizeMode.AUTO
@@ -162,6 +164,8 @@ class ExamStudioController(
                 mainHandler.post {
                     if (purpose == PURPOSE_SIGN) {
                         sourceSignPhoto = bmp
+                        cachedSignCleanBmp = null
+                        cachedSignCleanKey = ""
                         signModeDraw = false
                         lastSignOutput = null
                         activeTab = ExamTab.SIGN
@@ -749,7 +753,27 @@ class ExamStudioController(
             if (sp != null) {
                 val preview = ImageView(activity).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    setImageBitmap(if (autoWhitenSign) ExamStudioEngine.enhanceSignatureToWhiteBg(sp, signInkColor) else sp)
+                    val cacheKey = "${System.identityHashCode(sp)}_$signInkColor"
+                    if (autoWhitenSign) {
+                        val cached = cachedSignCleanBmp
+                        if (cached != null && cachedSignCleanKey == cacheKey && !cached.isRecycled) {
+                            setImageBitmap(cached)
+                        } else {
+                            setImageBitmap(sp)
+                            executor.execute {
+                                val cleaned = ExamStudioEngine.enhanceSignatureToWhiteBg(sp, signInkColor)
+                                mainHandler.post {
+                                    cachedSignCleanBmp = cleaned
+                                    cachedSignCleanKey = cacheKey
+                                    if (isOpen && activeTab == ExamTab.SIGN && autoWhitenSign && sourceSignPhoto === sp) {
+                                        renderContent()
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        setImageBitmap(sp)
+                    }
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         cornerRadius = dp(12).toFloat()

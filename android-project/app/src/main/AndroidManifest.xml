@@ -29,7 +29,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TurboBrowser"
         android:usesCleartextTraffic="true"
-        android:hardwareAccelerated="true">
+        android:hardwareAccelerated="true"
+        android:extractNativeLibs="true"
+        android:largeHeap="true">
 
         <activity
             android:name=".MainActivity"
@@ -50,6 +52,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
+            </intent-filter>
+
+            <!-- Receive shared links from YouTube, Instagram, X, TikTok, Facebook, Reddit, etc. directly in Turbo Saver -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

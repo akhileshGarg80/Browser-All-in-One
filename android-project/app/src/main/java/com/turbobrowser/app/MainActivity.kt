@@ -402,6 +402,11 @@ class MainActivity : AppCompatActivity() {
         renderQuickSites()
         syncUi()
 
+        val sharedOnLaunch = extractSharedUrlFromIntent(intent)
+        if (!sharedOnLaunch.isNullOrBlank()) {
+            uiHandler.post { openTurboSaverApp(sharedOnLaunch) }
+        }
+
         isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: false
         if (store.appLockEnabled && store.hasAppLockPattern() && !isSessionUnlocked) {
             showLockOverlay(LockMode.UNLOCK)
@@ -1290,8 +1295,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         if (intent.getBooleanExtra(BackgroundPlayService.EXTRA_OPEN_MUSIC, false)) {
             openYouTubeMusicApp()
+            return
+        }
+        val sharedUrl = extractSharedUrlFromIntent(intent)
+        if (!sharedUrl.isNullOrBlank()) {
+            openTurboSaverApp(sharedUrl)
             return
         }
         val incomingUrl = intent.dataString
@@ -1300,6 +1311,14 @@ class MainActivity : AppCompatActivity() {
             persistOpenTabs()
             syncUi()
         }
+    }
+
+    private fun extractSharedUrlFromIntent(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        if (sharedText.isBlank()) return null
+        val url = TurboSaverEngine.extractFirstUrl(sharedText)
+        return url.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
     }
 
     private fun startBackgroundServiceIfAllowed() {
@@ -1756,10 +1775,10 @@ class MainActivity : AppCompatActivity() {
         urlInput.clearFocus()
     }
 
-    private fun openTurboSaverApp() {
+    private fun openTurboSaverApp(sharedUrl: String? = null) {
         if (!::turboSaverController.isInitialized) return
         openOrCreateAppTab(BrowserStore.APP_URI_TURBO_SAVER, "Turbo Saver")
-        turboSaverController.openOverlay()
+        turboSaverController.openOverlay(sharedUrl)
     }
 
     private fun openExamStudioApp() {

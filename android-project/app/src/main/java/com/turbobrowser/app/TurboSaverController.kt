@@ -94,7 +94,9 @@ class TurboSaverController(
 
     private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
 
-    fun openOverlay() {
+    private var isUpdatingEngine = false
+
+    fun openOverlay(sharedUrl: String? = null) {
         ensureUiBuilt()
         isOpen = true
         applyGlassTheme()
@@ -102,8 +104,18 @@ class TurboSaverController(
         overlayRoot.visibility = View.VISIBLE
         overlayRoot.bringToFront()
         overlayRoot.animate().alpha(1f).setDuration(160).start()
-        updateTabsUi()
-        renderContent()
+        TurboSaverEngine.warmUpEngineAsync(activity)
+        val cleanShared = sharedUrl?.trim().orEmpty()
+        if (cleanShared.isNotBlank()) {
+            activeTab = SaverTab.SAVE
+            updateTabsUi()
+            renderContent()
+            if (::urlInput.isInitialized) urlInput.setText(cleanShared)
+            triggerResolve(cleanShared)
+        } else {
+            updateTabsUi()
+            renderContent()
+        }
         onVisibilityChanged()
     }
 
@@ -348,6 +360,7 @@ class TurboSaverController(
             }
             setOnClickListener {
                 activeDownloadCancel?.set(true)
+                TurboSaverEngine.cancelActiveYtDlp()
             }
         }
         topRow.addView(titleCol)
@@ -435,11 +448,34 @@ class TurboSaverController(
             setTypeface(typeface, Typeface.BOLD)
         })
         heroCol.addView(TextView(activity).apply {
-            text = "Direct HD Video (MP4 + Audio) & Full Audio (M4A) · Built-in fast engine"
-            textSize = 11.5f
+            text = "All-in-One Video & Music Downloader · yt-dlp + FFmpeg built-in"
+            textSize = 11f
             setTextColor(Color.parseColor("#CBD5E1"))
         })
         hero.addView(heroCol)
+        hero.addView(TextView(activity).apply {
+            text = if (isUpdatingEngine) "Updating..." else "Update"
+            textSize = 10.5f
+            setTextColor(Color.parseColor("#7DD3FC"))
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.parseColor("#330EA5E9"))
+                setStroke(dp(1), Color.parseColor("#550EA5E9"))
+            }
+            setOnClickListener {
+                if (isUpdatingEngine) return@setOnClickListener
+                isUpdatingEngine = true
+                renderContent()
+                TurboSaverEngine.updateYtDlpEngine(activity) { _, msg ->
+                    isUpdatingEngine = false
+                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                    if (isOpen && activeTab == SaverTab.SAVE) renderContent()
+                }
+            }
+        })
         contentContainer.addView(hero)
 
         // Paste URL Input Card
@@ -471,7 +507,7 @@ class TurboSaverController(
 
         val prevText = if (::urlInput.isInitialized) urlInput.text?.toString().orEmpty() else currentResult?.sourceUrl.orEmpty()
         urlInput = EditText(activity).apply {
-            hint = "Paste YouTube, Instagram Reel, X or MP4 link..."
+            hint = "Paste YouTube, Instagram, X, TikTok, FB or any link..."
             setHintTextColor(Color.parseColor("#94A3B8"))
             setTextColor(Color.WHITE)
             textSize = 13.5f
@@ -675,7 +711,7 @@ class TurboSaverController(
                 background = glassCardBg()
             }
             infoCard.addView(TextView(activity).apply {
-                text = "Supported Full Downloads"
+                text = "Supported Platforms (Video + Music)"
                 textSize = 13f
                 setTextColor(Color.WHITE)
                 setTypeface(typeface, Typeface.BOLD)
@@ -685,7 +721,7 @@ class TurboSaverController(
                 ).apply { bottomMargin = dp(8) }
             })
             infoCard.addView(TextView(activity).apply {
-                text = "• YouTube Full HD Video (MP4 merged with Audio!) & Full Audio (M4A)\n• Instagram Reels, Videos & HD Photos\n• X / Twitter, Facebook, Pinterest, TikTok & Reddit\n• Direct MP4, MP3, M4A, JPG, PNG & PDF links\n\nLive progress bar · Saves straight to Downloads/TurboSaver/"
+                text = "• YouTube & Shorts — Full HD MP4 (with Audio) + MP3 / M4A\n• Instagram Reels, Posts & Stories — HD MP4 + Instant Audio\n• X / Twitter, TikTok (No Watermark), Facebook & Reddit\n• SoundCloud, Threads, Vimeo, Dailymotion, Pinterest & 1000+ sites\n\nTip: Tap Share → TurboBrowser from any app to download instantly!"
                 textSize = 12f
                 setLineSpacing(dp(3).toFloat(), 1f)
                 setTextColor(Color.parseColor("#CBD5E1"))
@@ -763,9 +799,11 @@ class TurboSaverController(
 
         val sortedOptions = res.options.sortedBy { opt ->
             when {
-                !opt.isAudio && !opt.isThumbnail -> 0
-                opt.isAudio -> 1
-                else -> 2
+                !opt.isAudio && !opt.isThumbnail && !opt.useYtDlp -> 0
+                opt.isAudio && !opt.useYtDlp -> 1
+                !opt.isAudio && !opt.isThumbnail && opt.useYtDlp -> 2
+                opt.isAudio && opt.useYtDlp -> 3
+                else -> 4
             }
         }
 
@@ -773,10 +811,16 @@ class TurboSaverController(
             val bgColor = when {
                 opt.isThumbnail -> Color.parseColor("#2AFFFFFF")
                 opt.isAudio -> Color.parseColor("#8B5CF6")
+                opt.useYtDlp -> Color.parseColor("#10B981")
                 else -> accentColor
             }
+            val prefix = when {
+                opt.isAudio -> "♪  "
+                opt.isThumbnail -> "🖼  "
+                else -> "⬇  "
+            }
             card.addView(TextView(activity).apply {
-                text = "⬇  ${opt.label}"
+                text = "$prefix${opt.label}"
                 textSize = if (opt.isThumbnail) 12f else 13f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
@@ -807,7 +851,7 @@ class TurboSaverController(
             })
         }
 
-        if (mediaCount == 0 && res.sourceUrl.startsWith("http")) {
+        if (res.sourceUrl.startsWith("http") && res.platform != "Direct Media") {
             val actionRow = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -816,8 +860,8 @@ class TurboSaverController(
                 ).apply { topMargin = dp(2) }
             }
             actionRow.addView(TextView(activity).apply {
-                text = "Retry Deep Scan"
-                textSize = 12.5f
+                text = "Deep Scan Page"
+                textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 setTypeface(typeface, Typeface.BOLD)
@@ -825,7 +869,8 @@ class TurboSaverController(
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(12).toFloat()
-                    setColor(accentColor)
+                    setColor(Color.parseColor("#2AFFFFFF"))
+                    setStroke(dp(1), Color.parseColor("#44FFFFFF"))
                 }
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginEnd = dp(8)
@@ -834,12 +879,12 @@ class TurboSaverController(
                     isResolving = true
                     statusMessage = "Deep-scanning stream inside engine..."
                     renderContent()
-                    startHeadlessSniffer(res, activeResolveToken, forceMainPageFirst = true)
+                    startHeadlessSniffer(res, activeResolveToken, forceMainPageFirst = res.platform == "Instagram")
                 }
             })
             actionRow.addView(TextView(activity).apply {
-                text = if (res.platform == "Instagram") "Login to ${res.platform}" else "Open Link"
-                textSize = 12.5f
+                text = if (res.platform == "Instagram") "Login Instagram" else "Open Link"
+                textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 setTypeface(typeface, Typeface.BOLD)
@@ -847,7 +892,7 @@ class TurboSaverController(
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(12).toFloat()
-                    setColor(Color.parseColor("#33FFFFFF"))
+                    setColor(Color.parseColor("#2AFFFFFF"))
                     setStroke(dp(1), Color.parseColor("#44FFFFFF"))
                 }
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -888,7 +933,20 @@ class TurboSaverController(
                 activeDownloadProgress = null
                 activeDownloadCancel = null
                 if (result.success) {
-                    val sizeStr = TurboSaverEngine.approxSizeLabel(result.sizeBytes).removePrefix(" · ").ifBlank { opt.extension.uppercase() }
+                    val actualExt = result.fileName.substringAfterLast(".", opt.extension).lowercase()
+                    val actualMime = when (actualExt) {
+                        "mp4" -> "video/mp4"
+                        "mkv" -> "video/x-matroska"
+                        "webm" -> if (opt.isAudio) "audio/webm" else "video/webm"
+                        "mp3" -> "audio/mpeg"
+                        "m4a" -> "audio/mp4"
+                        "ogg", "opus" -> "audio/ogg"
+                        "wav" -> "audio/wav"
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        else -> opt.mimeType
+                    }
+                    val sizeStr = TurboSaverEngine.approxSizeLabel(result.sizeBytes).removePrefix(" · ").ifBlank { actualExt.uppercase() }
                     store.addSavedDownload(
                         SavedDownloadItem(
                             id = "dl_${System.currentTimeMillis()}",
@@ -900,7 +958,7 @@ class TurboSaverController(
                             timestamp = System.currentTimeMillis()
                         )
                     )
-                    lastCompletedItem = Triple(result.fileName, result.savedUri, opt.mimeType)
+                    lastCompletedItem = Triple(result.fileName, result.savedUri, actualMime)
                     updateTabsUi()
                     Toast.makeText(activity, "Saved: ${result.fileName} ($sizeStr)", Toast.LENGTH_LONG).show()
                 } else {
@@ -1181,7 +1239,13 @@ class TurboSaverController(
                 }
 
                 baseResult.options.filter { !it.isThumbnail }.forEach { opt ->
-                    if (seen.add(opt.url)) finalOptions.add(opt)
+                    if (opt.useYtDlp) {
+                        if (finalOptions.none { it.useYtDlp && it.ytDlpMode == opt.ytDlpMode }) {
+                            finalOptions.add(opt)
+                        }
+                    } else if (seen.add(opt.url)) {
+                        finalOptions.add(opt)
+                    }
                 }
 
                 val coverUrl = foundImages.firstOrNull().orEmpty().ifBlank { capturedThumb }

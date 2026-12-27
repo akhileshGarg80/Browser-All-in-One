@@ -14,6 +14,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.webkit.CookieManager
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -42,7 +45,10 @@ data class SaverMediaOption(
     val pairedAudioUrl: String? = null,
     val pairedAudioHeaders: Map<String, String> = emptyMap(),
     val expectedBytes: Long = 0L,
-    val allowCookieFallback: Boolean = false
+    val allowCookieFallback: Boolean = false,
+    val extractAudioOnly: Boolean = false,
+    val useYtDlp: Boolean = false,
+    val ytDlpMode: String = ""
 )
 
 data class SaverResolveResult(
@@ -89,16 +95,96 @@ object TurboSaverEngine {
     private const val YT_IOS_UA =
         "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)"
 
+    private val initLock = Any()
+    @Volatile private var ytDlpInitialized = false
+    @Volatile private var ytDlpInitializing = false
+    @Volatile private var activeYtDlpProcessId: String? = null
+
+    fun isYtDlpReady(): Boolean = ytDlpInitialized
+
+    fun warmUpEngineAsync(context: Context) {
+        if (ytDlpInitialized || ytDlpInitializing) return
+        val appCtx = context.applicationContext
+        executor.execute {
+            ensureYtDlpReady(appCtx)
+        }
+    }
+
+    fun ensureYtDlpReady(context: Context): Boolean {
+        if (ytDlpInitialized) return true
+        synchronized(initLock) {
+            if (ytDlpInitialized) return true
+            ytDlpInitializing = true
+            return try {
+                val appCtx = context.applicationContext
+                YoutubeDL.getInstance().init(appCtx)
+                try {
+                    FFmpeg.getInstance().init(appCtx)
+                } catch (_: Exception) {
+                }
+                ytDlpInitialized = true
+                true
+            } catch (_: Exception) {
+                false
+            } finally {
+                ytDlpInitializing = false
+            }
+        }
+    }
+
+    fun updateYtDlpEngine(context: Context, onDone: (success: Boolean, message: String) -> Unit) {
+        val appCtx = context.applicationContext
+        executor.execute {
+            val ready = ensureYtDlpReady(appCtx)
+            if (!ready) {
+                mainHandler.post { onDone(false, "Universal engine init failed on this device.") }
+                return@execute
+            }
+            try {
+                val status = YoutubeDL.getInstance().updateYoutubeDL(appCtx, YoutubeDL.UpdateChannel.STABLE)
+                val msg = when (status) {
+                    YoutubeDL.UpdateStatus.DONE -> "Engine updated to latest yt-dlp!"
+                    YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Engine is already up to date!"
+                    else -> "Engine update finished."
+                }
+                mainHandler.post { onDone(true, msg) }
+            } catch (e: Exception) {
+                mainHandler.post { onDone(false, "Update failed: ${e.message ?: "Check internet connection"}") }
+            }
+        }
+    }
+
+    fun cancelActiveYtDlp() {
+        val pid = activeYtDlpProcessId ?: return
+        activeYtDlpProcessId = null
+        executor.execute {
+            try {
+                YoutubeDL.getInstance().destroyProcessById(pid)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun detectPlatform(rawUrl: String): String {
         val u = rawUrl.lowercase()
         return when {
             u.contains("youtube.com") || u.contains("youtu.be") -> "YouTube"
             u.contains("instagram.com") || u.contains("instagr.am") -> "Instagram"
             u.contains("facebook.com") || u.contains("fb.watch") || u.contains("fb.com") -> "Facebook"
-            u.contains("twitter.com") || u.contains("x.com") -> "X / Twitter"
-            u.contains("pinterest.") || u.contains("pin.it") -> "Pinterest"
-            u.contains("reddit.com") || u.contains("redd.it") -> "Reddit"
+            u.contains("twitter.com") || u.contains("x.com") || u.contains("fxtwitter.com") || u.contains("vxtwitter.com") -> "X / Twitter"
             u.contains("tiktok.com") -> "TikTok"
+            u.contains("reddit.com") || u.contains("redd.it") -> "Reddit"
+            u.contains("pinterest.") || u.contains("pin.it") -> "Pinterest"
+            u.contains("threads.net") || u.contains("threads.com") -> "Threads"
+            u.contains("soundcloud.com") -> "SoundCloud"
+            u.contains("vimeo.com") -> "Vimeo"
+            u.contains("dailymotion.com") || u.contains("dai.ly") -> "Dailymotion"
+            u.contains("snapchat.com") -> "Snapchat"
+            u.contains("t.me/") || u.contains("telegram.me/") -> "Telegram"
+            u.contains("sharechat.com") -> "ShareChat"
+            u.contains("mojapp.in") -> "Moj"
+            u.contains("myjosh.in") -> "Josh"
+            u.contains("spotify.com") -> "Spotify"
             isDirectMediaUrl(u) -> "Direct Media"
             else -> "Web Media"
         }
@@ -166,11 +252,15 @@ object TurboSaverEngine {
 
         val platform = detectPlatform(url)
         executor.execute {
-            val result = try {
+            val baseResult = try {
                 when {
                     isDirectMediaUrl(url) -> resolveDirectMedia(url, platform)
                     platform == "YouTube" -> resolveYouTube(url)
                     platform == "Instagram" -> resolveInstagram(url)
+                    platform == "X / Twitter" -> resolveTwitter(url)
+                    platform == "TikTok" -> resolveTikTok(url)
+                    platform == "Reddit" -> resolveReddit(url)
+                    platform == "Facebook" -> resolveFacebook(url)
                     else -> resolveWebOgMedia(url, platform)
                 }
             } catch (_: Exception) {
@@ -180,12 +270,86 @@ object TurboSaverEngine {
                     title = "$platform Media",
                     thumbnailUrl = "",
                     options = emptyList(),
-                    needsBrowserExtraction = platform in setOf("YouTube", "Instagram", "Facebook", "X / Twitter", "Reddit", "TikTok", "Pinterest"),
+                    needsBrowserExtraction = false,
                     preferredSniffUrl = url
                 )
             }
-            mainHandler.post { onDone(result) }
+            val enriched = if (platform != "Direct Media" && platform != "Spotify") {
+                appendUniversalEngineOptions(baseResult, url, platform)
+            } else {
+                baseResult
+            }
+            mainHandler.post { onDone(enriched) }
         }
+    }
+
+    /**
+     * Appends embedded yt-dlp + FFmpeg universal download buttons so EVERY major platform
+     * (YouTube, Instagram, X/Twitter, TikTok, Facebook, Reddit, SoundCloud, Threads, Vimeo, etc.)
+     * always has guaranteed Best HD Video (MP4) + Music/Audio (MP3) downloads.
+     */
+    private fun appendUniversalEngineOptions(
+        base: SaverResolveResult,
+        sourceUrl: String,
+        platform: String
+    ): SaverResolveResult {
+        val opts = base.options.toMutableList()
+        val isAudioOnlyPlatform = platform == "SoundCloud"
+        val hasYtDlp = opts.any { it.useYtDlp }
+        if (!hasYtDlp) {
+            if (!isAudioOnlyPlatform) {
+                opts.add(
+                    SaverMediaOption(
+                        label = "Universal HD Video (Best MP4 · yt-dlp)",
+                        url = sourceUrl,
+                        extension = "mp4",
+                        mimeType = "video/mp4",
+                        useYtDlp = true,
+                        ytDlpMode = "video_best"
+                    )
+                )
+                opts.add(
+                    SaverMediaOption(
+                        label = "Universal Video 720p (MP4 · Fast)",
+                        url = sourceUrl,
+                        extension = "mp4",
+                        mimeType = "video/mp4",
+                        useYtDlp = true,
+                        ytDlpMode = "video_720"
+                    )
+                )
+            }
+            opts.add(
+                SaverMediaOption(
+                    label = "Music / Audio MP3 (Best Quality · FFmpeg)",
+                    url = sourceUrl,
+                    extension = "mp3",
+                    mimeType = "audio/mpeg",
+                    isAudio = true,
+                    useYtDlp = true,
+                    ytDlpMode = "audio_mp3"
+                )
+            )
+            if (isAudioOnlyPlatform) {
+                opts.add(
+                    SaverMediaOption(
+                        label = "Music / Audio M4A (Original Stream)",
+                        url = sourceUrl,
+                        extension = "m4a",
+                        mimeType = "audio/mp4",
+                        isAudio = true,
+                        useYtDlp = true,
+                        ytDlpMode = "audio_m4a"
+                    )
+                )
+            }
+        }
+        return base.copy(
+            options = opts,
+            // Do not force slow headless WebView sniffing when Universal yt-dlp options are already ready!
+            needsBrowserExtraction = false,
+            fallbackMessage = if (opts.any { !it.isThumbnail && !it.useYtDlp }) base.fallbackMessage else null
+        )
     }
 
     private fun resolveDirectMedia(url: String, platform: String): SaverResolveResult {
@@ -825,6 +989,20 @@ object TurboSaverEngine {
                 )
             )
         }
+        videos.firstOrNull()?.let { firstVideo ->
+            options.add(
+                SaverMediaOption(
+                    label = "Extract Reel Audio (M4A · Instant)",
+                    url = firstVideo,
+                    extension = "m4a",
+                    mimeType = "audio/mp4",
+                    isAudio = true,
+                    headers = headers,
+                    allowCookieFallback = true,
+                    extractAudioOnly = true
+                )
+            )
+        }
         val firstImage = images.firstOrNull().orEmpty()
         if (firstImage.isNotBlank()) {
             options.add(
@@ -849,6 +1027,518 @@ object TurboSaverEngine {
             options = options,
             needsBrowserExtraction = videos.isEmpty(),
             preferredSniffUrl = sniffUrl
+        )
+    }
+
+    private fun extractTweetId(url: String): String {
+        val m = Pattern.compile("(?:twitter\\.com|x\\.com|fxtwitter\\.com|vxtwitter\\.com)/[^/]+/status/(\\d+)", Pattern.CASE_INSENSITIVE).matcher(url)
+        return if (m.find()) m.group(1).orEmpty() else ""
+    }
+
+    private fun resolveTwitter(url: String): SaverResolveResult {
+        val tweetId = extractTweetId(url)
+        val options = mutableListOf<SaverMediaOption>()
+        var bestTitle = "X / Twitter Media"
+        var bestThumb = ""
+        val seen = HashSet<String>()
+
+        if (tweetId.isNotBlank()) {
+            val apis = listOf(
+                "https://api.fxtwitter.com/status/$tweetId",
+                "https://api.vxtwitter.com/Twitter/status/$tweetId"
+            )
+            for (api in apis) {
+                if (options.any { !it.isThumbnail }) break
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(api).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = true
+                        connectTimeout = 6000
+                        readTimeout = 8000
+                        setRequestProperty("User-Agent", DESKTOP_UA)
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    if (conn.responseCode !in 200..299) continue
+                    val txt = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                    val root = JSONObject(txt)
+
+                    if (api.contains("fxtwitter")) {
+                        val tweet = root.optJSONObject("tweet") ?: continue
+                        val author = tweet.optJSONObject("author")?.optString("name", "").orEmpty()
+                        val text = tweet.optString("text", "").replace(Regex("https://t\\.co/\\S+"), "").trim()
+                        bestTitle = listOf(author, text).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { bestTitle }.take(110)
+
+                        val media = tweet.optJSONObject("media")
+                        val videos = media?.optJSONArray("videos")
+                        if (videos != null) {
+                            for (i in 0 until videos.length()) {
+                                val v = videos.optJSONObject(i) ?: continue
+                                val vUrl = cleanStreamUrl(v.optString("url", ""))
+                                val thumb = v.optString("thumbnail_url", "")
+                                if (thumb.startsWith("http") && bestThumb.isBlank()) bestThumb = thumb
+                                if (vUrl.startsWith("http") && seen.add(vUrl)) {
+                                    options.add(
+                                        SaverMediaOption(
+                                            label = if (videos.length() > 1) "Download Video ${i + 1} (MP4 HD)" else "Download Full Video (MP4 HD)",
+                                            url = vUrl,
+                                            extension = "mp4",
+                                            mimeType = "video/mp4",
+                                            headers = mapOf("User-Agent" to DESKTOP_UA)
+                                        )
+                                    )
+                                    if (i == 0) {
+                                        options.add(
+                                            SaverMediaOption(
+                                                label = "Extract Audio (M4A · Instant)",
+                                                url = vUrl,
+                                                extension = "m4a",
+                                                mimeType = "audio/mp4",
+                                                isAudio = true,
+                                                headers = mapOf("User-Agent" to DESKTOP_UA),
+                                                extractAudioOnly = true
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        val photos = media?.optJSONArray("photos")
+                        if (photos != null) {
+                            for (i in 0 until photos.length()) {
+                                val p = photos.optJSONObject(i) ?: continue
+                                val pUrl = p.optString("url", "")
+                                if (pUrl.startsWith("http") && seen.add(pUrl)) {
+                                    if (bestThumb.isBlank()) bestThumb = pUrl
+                                    options.add(
+                                        SaverMediaOption(
+                                            label = if (photos.length() > 1) "Download Photo ${i + 1} (JPG HD)" else "Download Photo (JPG HD)",
+                                            url = pUrl,
+                                            extension = "jpg",
+                                            mimeType = "image/jpeg",
+                                            isThumbnail = options.any { !it.isThumbnail },
+                                            headers = mapOf("User-Agent" to DESKTOP_UA)
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        val userName = root.optString("user_name", "")
+                        val text = root.optString("text", "").replace(Regex("https://t\\.co/\\S+"), "").trim()
+                        bestTitle = listOf(userName, text).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { bestTitle }.take(110)
+                        val mediaArr = root.optJSONArray("media_extended") ?: JSONArray()
+                        for (i in 0 until mediaArr.length()) {
+                            val m = mediaArr.optJSONObject(i) ?: continue
+                            val type = m.optString("type", "").lowercase()
+                            val mUrl = cleanStreamUrl(m.optString("url", ""))
+                            val thumb = m.optString("thumbnail_url", "")
+                            if (thumb.startsWith("http") && bestThumb.isBlank()) bestThumb = thumb
+                            if (!mUrl.startsWith("http") || !seen.add(mUrl)) continue
+                            if (type == "video" || type == "gif") {
+                                options.add(
+                                    SaverMediaOption(
+                                        label = "Download Full Video (MP4 HD)",
+                                        url = mUrl,
+                                        extension = "mp4",
+                                        mimeType = "video/mp4",
+                                        headers = mapOf("User-Agent" to DESKTOP_UA)
+                                    )
+                                )
+                                if (i == 0) {
+                                    options.add(
+                                        SaverMediaOption(
+                                            label = "Extract Audio (M4A · Instant)",
+                                            url = mUrl,
+                                            extension = "m4a",
+                                            mimeType = "audio/mp4",
+                                            isAudio = true,
+                                            headers = mapOf("User-Agent" to DESKTOP_UA),
+                                            extractAudioOnly = true
+                                        )
+                                    )
+                                }
+                            } else if (type == "image") {
+                                if (bestThumb.isBlank()) bestThumb = mUrl
+                                options.add(
+                                    SaverMediaOption(
+                                        label = "Download Photo (JPG HD)",
+                                        url = mUrl,
+                                        extension = "jpg",
+                                        mimeType = "image/jpeg",
+                                        isThumbnail = options.any { !it.isThumbnail },
+                                        headers = mapOf("User-Agent" to DESKTOP_UA)
+                                    )
+                                )
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    conn?.disconnect()
+                }
+            }
+        }
+
+        if (options.isEmpty()) {
+            val og = resolveWebOgMedia(url, "X / Twitter")
+            return og
+        }
+        return SaverResolveResult(
+            sourceUrl = url,
+            platform = "X / Twitter",
+            title = bestTitle,
+            thumbnailUrl = bestThumb,
+            options = options,
+            needsBrowserExtraction = false,
+            preferredSniffUrl = url
+        )
+    }
+
+    private fun resolveTikTok(url: String): SaverResolveResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encoded = URLEncoder.encode(url, "UTF-8")
+            conn = (URL("https://www.tikwm.com/api/?url=$encoded&hd=1").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 9000
+                setRequestProperty("User-Agent", DESKTOP_UA)
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode in 200..299) {
+                val txt = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                val root = JSONObject(txt)
+                if (root.optInt("code", -1) == 0) {
+                    val data = root.optJSONObject("data")
+                    if (data != null) {
+                        val title = data.optString("title", "").ifBlank { "TikTok Video" }.take(110)
+                        val cover = data.optString("cover", "").ifBlank { data.optString("origin_cover", "") }
+                        val hdPlay = data.optString("hdplay", "")
+                        val play = data.optString("play", "")
+                        val music = data.optString("music", "")
+                        val options = mutableListOf<SaverMediaOption>()
+                        val headers = mapOf("User-Agent" to DESKTOP_UA, "Referer" to "https://www.tikwm.com/")
+                        if (hdPlay.startsWith("http")) {
+                            options.add(
+                                SaverMediaOption(
+                                    label = "Download No-Watermark HD (MP4)",
+                                    url = hdPlay,
+                                    extension = "mp4",
+                                    mimeType = "video/mp4",
+                                    headers = headers
+                                )
+                            )
+                        }
+                        if (play.startsWith("http") && play != hdPlay) {
+                            options.add(
+                                SaverMediaOption(
+                                    label = "Download No-Watermark SD (MP4)",
+                                    url = play,
+                                    extension = "mp4",
+                                    mimeType = "video/mp4",
+                                    headers = headers
+                                )
+                            )
+                        }
+                        if (music.startsWith("http")) {
+                            options.add(
+                                SaverMediaOption(
+                                    label = "Download TikTok Music (MP3)",
+                                    url = music,
+                                    extension = "mp3",
+                                    mimeType = "audio/mpeg",
+                                    isAudio = true,
+                                    headers = headers
+                                )
+                            )
+                        }
+                        if (cover.startsWith("http")) {
+                            options.add(
+                                SaverMediaOption(
+                                    label = "Save Cover Image (JPG)",
+                                    url = cover,
+                                    extension = "jpg",
+                                    mimeType = "image/jpeg",
+                                    isThumbnail = options.isNotEmpty(),
+                                    headers = headers
+                                )
+                            )
+                        }
+                        if (options.isNotEmpty()) {
+                            return SaverResolveResult(
+                                sourceUrl = url,
+                                platform = "TikTok",
+                                title = title,
+                                thumbnailUrl = cover,
+                                options = options,
+                                needsBrowserExtraction = false,
+                                preferredSniffUrl = url
+                            )
+                        }
+                    }
+                }
+            }
+            resolveWebOgMedia(url, "TikTok")
+        } catch (_: Exception) {
+            resolveWebOgMedia(url, "TikTok")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun resolveFinalUrl(urlStr: String): String {
+        var current = urlStr
+        var hops = 0
+        while (hops < 5) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    requestMethod = "HEAD"
+                    connectTimeout = 4500
+                    readTimeout = 4500
+                    setRequestProperty("User-Agent", DESKTOP_UA)
+                }
+                val code = conn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = conn.getHeaderField("Location").orEmpty()
+                    if (loc.isBlank()) break
+                    current = URL(URL(current), loc).toString()
+                    hops++
+                } else {
+                    break
+                }
+            } catch (_: Exception) {
+                break
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return current
+    }
+
+    private fun resolveReddit(url: String): SaverResolveResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            val resolved = if (url.contains("redd.it") || url.contains("/s/")) resolveFinalUrl(url) else url
+            val baseClean = resolved.substringBefore("?").substringBefore("#").trimEnd('/')
+            val jsonUrl = "$baseClean.json?raw_json=1"
+            conn = (URL(jsonUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6500
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile) TurboBrowser/1.0")
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode !in 200..299) {
+                return resolveWebOgMedia(resolved, "Reddit")
+            }
+            val txt = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            val arr = JSONArray(txt)
+            val postData = arr.optJSONObject(0)
+                ?.optJSONObject("data")
+                ?.optJSONArray("children")
+                ?.optJSONObject(0)
+                ?.optJSONObject("data")
+                ?: return resolveWebOgMedia(resolved, "Reddit")
+
+            val title = postData.optString("title", "Reddit Post").take(110)
+            val thumb = postData.optString("thumbnail", "").takeIf { it.startsWith("http") }.orEmpty()
+            val options = mutableListOf<SaverMediaOption>()
+            val headers = mapOf("User-Agent" to DESKTOP_UA, "Referer" to "https://www.reddit.com/")
+
+            val rv = postData.optJSONObject("secure_media")?.optJSONObject("reddit_video")
+                ?: postData.optJSONObject("media")?.optJSONObject("reddit_video")
+                ?: postData.optJSONArray("crosspost_parent_list")?.optJSONObject(0)?.optJSONObject("secure_media")?.optJSONObject("reddit_video")
+
+            if (rv != null) {
+                val fallbackVideo = rv.optString("fallback_url", "").substringBefore("?").ifBlank { rv.optString("fallback_url", "") }
+                val height = rv.optInt("height", 0)
+                if (fallbackVideo.startsWith("http")) {
+                    val baseDir = fallbackVideo.substringBeforeLast("/")
+                    val audioUrl = listOf(
+                        "$baseDir/CMAF_AUDIO_128.mp4",
+                        "$baseDir/DASH_AUDIO_128.mp4",
+                        "$baseDir/DASH_audio.mp4",
+                        "$baseDir/DASH_AUDIO_64.mp4"
+                    ).firstOrNull { candidate ->
+                        urlExists(candidate, headers)
+                    }
+                    options.add(
+                        SaverMediaOption(
+                            label = if (audioUrl != null) "Full Video ${if (height > 0) "${height}p " else ""}(MP4 + Audio)" else "Download Video (MP4)",
+                            url = fallbackVideo,
+                            extension = "mp4",
+                            mimeType = "video/mp4",
+                            headers = headers,
+                            pairedAudioUrl = audioUrl,
+                            pairedAudioHeaders = headers
+                        )
+                    )
+                    if (audioUrl != null) {
+                        options.add(
+                            SaverMediaOption(
+                                label = "Download Audio Only (M4A)",
+                                url = audioUrl,
+                                extension = "m4a",
+                                mimeType = "audio/mp4",
+                                isAudio = true,
+                                headers = headers
+                            )
+                        )
+                    }
+                }
+            }
+
+            val directImg = postData.optString("url_overridden_by_dest", "").ifBlank { postData.optString("url", "") }
+            if (options.isEmpty() && isDirectMediaUrl(directImg)) {
+                return resolveDirectMedia(directImg, "Reddit")
+            }
+
+            if (thumb.isNotBlank()) {
+                options.add(
+                    SaverMediaOption(
+                        label = "Save Thumbnail (JPG)",
+                        url = thumb,
+                        extension = "jpg",
+                        mimeType = "image/jpeg",
+                        isThumbnail = options.isNotEmpty(),
+                        headers = headers
+                    )
+                )
+            }
+
+            SaverResolveResult(
+                sourceUrl = url,
+                platform = "Reddit",
+                title = title,
+                thumbnailUrl = thumb,
+                options = options,
+                needsBrowserExtraction = false,
+                preferredSniffUrl = resolved
+            )
+        } catch (_: Exception) {
+            resolveWebOgMedia(url, "Reddit")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun urlExists(urlStr: String, headers: Map<String, String>): Boolean {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                connectTimeout = 3000
+                readTimeout = 3000
+                headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            }
+            conn.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun resolveFacebook(url: String): SaverResolveResult {
+        val fbCookie = getSafeCookie("https://www.facebook.com")
+        val headers = buildMap {
+            put("User-Agent", DESKTOP_UA)
+            put("Referer", "https://www.facebook.com/")
+            if (fbCookie.isNotBlank()) put("Cookie", fbCookie)
+        }
+        val encoded = URLEncoder.encode(url, "UTF-8")
+        val candidates = listOf(
+            "https://www.facebook.com/plugins/video.php?href=$encoded",
+            url.replace("www.facebook.com", "m.facebook.com"),
+            url
+        ).distinct()
+
+        var bestTitle = "Facebook Video"
+        var bestThumb = ""
+        val videos = LinkedHashSet<String>()
+
+        for (candidate in candidates) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(candidate).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 7000
+                    readTimeout = 9000
+                    setRequestProperty("User-Agent", if (candidate.contains("m.facebook")) MOBILE_UA else DESKTOP_UA)
+                    setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                    if (fbCookie.isNotBlank()) setRequestProperty("Cookie", fbCookie)
+                }
+                if (conn.responseCode !in 200..299) continue
+                val html = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                val t = decodeHtmlEntities(extractMeta(html, "og:title").ifBlank { extractTitleTag(html) }).trim()
+                if (t.isNotBlank() && !t.equals("Facebook", true)) bestTitle = t.take(110)
+                val img = unescapeMediaUrl(extractMeta(html, "og:image"))
+                if (img.startsWith("http") && bestThumb.isBlank()) bestThumb = img
+                extractAllVideoUrls(html).forEach { raw ->
+                    val cleaned = cleanStreamUrl(unescapeMediaUrl(raw))
+                    if (cleaned.startsWith("http")) videos.add(cleaned)
+                }
+                val hdRegex = Pattern.compile("\"(?:hd_src|hd_src_no_ratelimit|sd_src|sd_src_no_ratelimit)\"\\s*:\\s*\"(https:[^\"]+)\"", Pattern.CASE_INSENSITIVE)
+                val m = hdRegex.matcher(html)
+                while (m.find() && videos.size < 6) {
+                    val cleaned = cleanStreamUrl(unescapeMediaUrl(m.group(1).orEmpty()))
+                    if (cleaned.startsWith("http")) videos.add(cleaned)
+                }
+                if (videos.isNotEmpty()) break
+            } catch (_: Exception) {
+            } finally {
+                conn?.disconnect()
+            }
+        }
+
+        val options = mutableListOf<SaverMediaOption>()
+        videos.take(3).forEachIndexed { idx, vUrl ->
+            options.add(
+                SaverMediaOption(
+                    label = if (idx == 0) "Download Full Video (MP4 HD)" else "Download Video Option ${idx + 1} (MP4)",
+                    url = vUrl,
+                    extension = "mp4",
+                    mimeType = "video/mp4",
+                    headers = headers,
+                    allowCookieFallback = true
+                )
+            )
+        }
+        videos.firstOrNull()?.let { vUrl ->
+            options.add(
+                SaverMediaOption(
+                    label = "Extract Audio (M4A · Instant)",
+                    url = vUrl,
+                    extension = "m4a",
+                    mimeType = "audio/mp4",
+                    isAudio = true,
+                    headers = headers,
+                    allowCookieFallback = true,
+                    extractAudioOnly = true
+                )
+            )
+        }
+        if (bestThumb.startsWith("http")) {
+            options.add(
+                SaverMediaOption(
+                    label = "Save Cover Image (JPG)",
+                    url = bestThumb,
+                    extension = "jpg",
+                    mimeType = "image/jpeg",
+                    isThumbnail = options.isNotEmpty(),
+                    headers = headers,
+                    allowCookieFallback = true
+                )
+            )
+        }
+        return SaverResolveResult(
+            sourceUrl = url,
+            platform = "Facebook",
+            title = bestTitle,
+            thumbnailUrl = bestThumb,
+            options = options,
+            needsBrowserExtraction = false,
+            preferredSniffUrl = url
         )
     }
 
@@ -992,6 +1682,175 @@ object TurboSaverEngine {
             }
 
             try {
+                if (option.useYtDlp) {
+                    val ready = ensureYtDlpReady(context.applicationContext)
+                    if (!ready) {
+                        mainHandler.post {
+                            onComplete(
+                                SaverDownloadResult(
+                                    false,
+                                    errorMessage = "Universal yt-dlp engine could not initialize on this device. Try a fast direct option above."
+                                )
+                            )
+                        }
+                        return@execute
+                    }
+                    if (cancelFlag.get()) {
+                        mainHandler.post { onComplete(SaverDownloadResult(false, errorMessage = "Download cancelled.")) }
+                        return@execute
+                    }
+
+                    val processId = "turbo_dl_$stamp"
+                    activeYtDlpProcessId = processId
+                    val outPrefix = "ytdlp_${stamp}_"
+                    val isAudioTarget = option.ytDlpMode == "audio_mp3" || option.ytDlpMode == "audio_m4a"
+                    emitProgress(
+                        if (isAudioTarget) "Extracting music via yt-dlp..." else "Fetching HD video via yt-dlp...",
+                        2,
+                        0L,
+                        0L
+                    )
+
+                    val request = YoutubeDLRequest(option.url).apply {
+                        addOption("--no-playlist")
+                        addOption("--no-mtime")
+                        addOption("--restrict-filenames")
+                        addOption("--no-check-certificates")
+                        addOption("--concurrent-fragments", "4")
+                        addOption("-o", File(tempDir, "${outPrefix}%(title).45s.%(ext)s").absolutePath)
+                        when (option.ytDlpMode) {
+                            "video_720" -> {
+                                addOption("-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b")
+                                addOption("--merge-output-format", "mp4")
+                            }
+                            "audio_mp3" -> {
+                                addOption("-x")
+                                addOption("--audio-format", "mp3")
+                                addOption("--audio-quality", "0")
+                            }
+                            "audio_m4a" -> {
+                                addOption("-x")
+                                addOption("--audio-format", "m4a")
+                                addOption("--audio-quality", "0")
+                            }
+                            else -> {
+                                addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b[ext=mp4]/b")
+                                addOption("--merge-output-format", "mp4")
+                            }
+                        }
+                    }
+
+                    var lastProgressEmit = 0L
+                    try {
+                        YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line ->
+                            if (cancelFlag.get()) return@execute
+                            val now = System.currentTimeMillis()
+                            if (now - lastProgressEmit >= 180L || progress >= 99f) {
+                                lastProgressEmit = now
+                                val pct = if (progress >= 0f) progress.toInt().coerceIn(0, 99) else -1
+                                val stage = when {
+                                    line.contains("[Merger]", true) -> "Merging HD Video + Audio (FFmpeg)..."
+                                    line.contains("[ExtractAudio]", true) -> "Converting to ${option.extension.uppercase()} (FFmpeg)..."
+                                    etaInSeconds > 0L -> "Downloading via yt-dlp (ETA ${etaInSeconds}s)..."
+                                    else -> "Downloading via yt-dlp..."
+                                }
+                                emitProgress(stage, pct, 0L, 0L)
+                            }
+                        }
+                    } finally {
+                        if (activeYtDlpProcessId == processId) activeYtDlpProcessId = null
+                    }
+
+                    if (cancelFlag.get()) {
+                        tempDir.listFiles()?.filter { it.name.startsWith(outPrefix) }?.forEach { try { it.delete() } catch (_: Exception) {} }
+                        mainHandler.post { onComplete(SaverDownloadResult(false, errorMessage = "Download cancelled.")) }
+                        return@execute
+                    }
+
+                    val produced = tempDir.listFiles()
+                        ?.filter {
+                            it.isFile &&
+                                it.name.startsWith(outPrefix) &&
+                                !it.name.endsWith(".part") &&
+                                !it.name.endsWith(".ytdl") &&
+                                !it.name.endsWith(".temp") &&
+                                it.length() > 512L
+                        }
+                        ?.maxByOrNull { it.length() }
+
+                    if (produced == null) {
+                        mainHandler.post {
+                            onComplete(
+                                SaverDownloadResult(
+                                    false,
+                                    errorMessage = "yt-dlp could not find a playable stream. Try tapping 'Update Engine' or check if link is private."
+                                )
+                            )
+                        }
+                        return@execute
+                    }
+
+                    val ext = produced.extension.lowercase().ifBlank { option.extension }
+                    val finalYtFileName = "${safeName}_${stamp % 10000}.$ext"
+                    val finalMime = when (ext) {
+                        "mp4" -> "video/mp4"
+                        "webm" -> if (option.isAudio) "audio/webm" else "video/webm"
+                        "mkv" -> "video/x-matroska"
+                        "mp3" -> "audio/mpeg"
+                        "m4a" -> "audio/mp4"
+                        "opus", "ogg" -> "audio/ogg"
+                        "wav" -> "audio/wav"
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        else -> option.mimeType
+                    }
+
+                    emitProgress("Saving to Downloads/TurboSaver/...", 98, produced.length(), produced.length())
+                    val saved = saveFileToDownloads(context, produced, finalYtFileName, finalMime)
+                    val producedLen = produced.length()
+                    tempDir.listFiles()?.filter { it.name.startsWith(outPrefix) }?.forEach { try { it.delete() } catch (_: Exception) {} }
+
+                    if (saved == null) {
+                        mainHandler.post { onComplete(SaverDownloadResult(false, errorMessage = "Could not save file to Downloads folder.")) }
+                    } else {
+                        mainHandler.post { onComplete(SaverDownloadResult(true, saved.first, saved.second, producedLen)) }
+                    }
+                    return@execute
+                }
+
+                if (option.extractAudioOnly) {
+                    emitProgress("Fetching source stream for audio...", 5, 0L, option.expectedBytes)
+                    val err = downloadUrlToFile(
+                        rawUrl = option.url,
+                        headers = option.headers,
+                        allowCookie = option.allowCookieFallback,
+                        destFile = tempVideo,
+                        expectedBytes = option.expectedBytes,
+                        cancelFlag = cancelFlag
+                    ) { dl, tot ->
+                        val pct = if (tot > 0) ((dl * 82L) / tot).toInt() else -1
+                        emitProgress("Downloading audio source...", pct, dl, tot)
+                    }
+                    if (err != null) {
+                        mainHandler.post { onComplete(SaverDownloadResult(false, errorMessage = err)) }
+                        return@execute
+                    }
+                    emitProgress("Extracting clean M4A music track...", 88, tempVideo.length(), tempVideo.length())
+                    val ok = extractAudioFromMp4(tempVideo, tempAudio)
+                    if (!ok || !tempAudio.exists() || tempAudio.length() < 512L) {
+                        mainHandler.post { onComplete(SaverDownloadResult(false, errorMessage = "No audio track found in video. Try 'Music / Audio MP3 (FFmpeg)' below.")) }
+                        return@execute
+                    }
+                    emitProgress("Saving to Downloads/TurboSaver/...", 97, tempAudio.length(), tempAudio.length())
+                    val saved = saveFileToDownloads(context, tempAudio, finalFileName, "audio/mp4")
+                    if (saved == null) {
+                        mainHandler.post { onComplete(SaverDownloadResult(false, errorMessage = "Could not save audio to Downloads folder.")) }
+                    } else {
+                        mainHandler.post { onComplete(SaverDownloadResult(true, saved.first, saved.second, tempAudio.length())) }
+                    }
+                    return@execute
+                }
+
                 val hasPairedAudio = !option.pairedAudioUrl.isNullOrBlank() && option.extension == "mp4"
 
                 if (hasPairedAudio) {
@@ -1025,8 +1884,7 @@ object TurboSaverEngine {
                         emitProgress("Downloading audio track...", pct, dl, tot)
                     }
                     if (aErr != null) {
-                        // Graceful fallback: save audio or video cleanly instead of failing completely!
-                        mainHandler.post { onComplete(SaverDownloadResult(false, errorMessage = "Audio track failed ($aErr). Try another quality or Audio Only.")) }
+                        mainHandler.post { onComplete(SaverDownloadResult(false, errorMessage = "Audio track failed ($aErr). Try Universal HD Video (yt-dlp) or Audio Only.")) }
                         return@execute
                     }
 
@@ -1034,7 +1892,6 @@ object TurboSaverEngine {
                     val muxOk = muxMp4VideoAndAudio(tempVideo, tempAudio, tempMerged)
                     val fileToSave = if (muxOk && tempMerged.exists() && tempMerged.length() > 1024L) tempMerged else tempVideo
                     if (!muxOk) {
-                        // Still deliver video rather than aborting, clearly noting fallback
                         emitProgress("Saving video file...", 97, fileToSave.length(), fileToSave.length())
                     } else {
                         emitProgress("Saving to Downloads/TurboSaver/...", 97, fileToSave.length(), fileToSave.length())
@@ -1385,6 +2242,56 @@ object TurboSaverEngine {
             try { muxer?.release() } catch (_: Exception) {}
             try { videoExtractor.release() } catch (_: Exception) {}
             try { audioExtractor.release() } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Losslessly extracts the audio track (AAC/MP4A) from any MP4 video file into a clean playable .m4a file.
+     * Zero re-encoding, completes in under a second for Reels, X/Twitter, Facebook, and Reddit videos!
+     */
+    private fun extractAudioFromMp4(videoFile: File, outAudioFile: File): Boolean {
+        var muxer: MediaMuxer? = null
+        val extractor = MediaExtractor()
+        return try {
+            if (outAudioFile.exists()) outAudioFile.delete()
+            extractor.setDataSource(videoFile.absolutePath)
+            var audioTrackIdx = -1
+            var audioFormat: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (mime.startsWith("audio/")) {
+                    audioTrackIdx = i
+                    audioFormat = fmt
+                    break
+                }
+            }
+            if (audioTrackIdx < 0 || audioFormat == null) return false
+
+            muxer = MediaMuxer(outAudioFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val outTrack = muxer.addTrack(audioFormat)
+            muxer.start()
+            extractor.selectTrack(audioTrackIdx)
+
+            val buf = ByteBuffer.allocate(512 * 1024)
+            val info = MediaCodec.BufferInfo()
+            while (true) {
+                val sampleSize = extractor.readSampleData(buf, 0)
+                if (sampleSize < 0) break
+                info.offset = 0
+                info.size = sampleSize
+                info.presentationTimeUs = extractor.sampleTime
+                info.flags = extractor.sampleFlags
+                muxer.writeSampleData(outTrack, buf, info)
+                extractor.advance()
+            }
+            muxer.stop()
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            try { muxer?.release() } catch (_: Exception) {}
+            try { extractor.release() } catch (_: Exception) {}
         }
     }
 
