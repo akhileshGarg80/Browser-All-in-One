@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, Copy, Download, Moon, Sun } from 'lucide-react';
 import type { BrowserConfig, QuickSite, SearchEngineId } from '../types/browser';
 import { ACCENT_SWATCHES, SEARCH_ENGINES } from '../lib/browserUtils';
-import { generateAndroidProjectFiles } from '../lib/androidProjectGenerator';
+import { generateAndroidProjectFiles, getBundledWallpaperCount } from '../lib/androidProjectGenerator';
 
 interface ApkStudioPanelProps {
   config: BrowserConfig;
@@ -238,7 +238,7 @@ export function ApkStudioPanel({
               className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>ZIP ({files.length} files)</span>
+              <span>ZIP ({files.length + getBundledWallpaperCount()} files)</span>
             </button>
           </div>
         </div>

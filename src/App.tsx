@@ -6,6 +6,7 @@ import type {
   BrowserConfig,
   BrowserTab,
   HistoryItem,
+  HomeTemplateId,
   QuickSite,
   SiteCategory,
   StudioView,
@@ -34,6 +35,8 @@ const STORAGE_KEYS = {
   bookmarks: 'turbobrowser.bookmarks.v1',
   history: 'turbobrowser.history.v1',
   theme: 'turbobrowser.theme.v1',
+  homeTemplate: 'turbobrowser.homeTemplate.v1',
+  wallpaperId: 'turbobrowser.wallpaper.v1',
   accountSeq: 'turbobrowser.accountSeq.v1',
   appLock: 'turbobrowser.appLock.v1',
   extAppLock: 'turbobrowser.extAppLock.v1',
@@ -123,6 +126,12 @@ export default function App() {
   const [isDark, setIsDark] = useState<boolean>(() =>
     readStorage<boolean>(STORAGE_KEYS.theme, true)
   );
+  const [homeTemplate, setHomeTemplate] = useState<HomeTemplateId>(() =>
+    readStorage<HomeTemplateId>(STORAGE_KEYS.homeTemplate, 'simple')
+  );
+  const [wallpaperId, setWallpaperId] = useState<string>(() =>
+    readStorage<string>(STORAGE_KEYS.wallpaperId, 'none')
+  );
 
   const [tabs, setTabs] = useState<BrowserTab[]>(() => [
     createEmptyTab(false, DEFAULT_CONFIG.desktopModeDefault),
@@ -148,6 +157,14 @@ export default function App() {
     document.documentElement.classList.toggle('dark', isDark);
     localStorage.setItem(STORAGE_KEYS.theme, JSON.stringify(isDark));
   }, [isDark]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.homeTemplate, JSON.stringify(homeTemplate));
+  }, [homeTemplate]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.wallpaperId, JSON.stringify(wallpaperId));
+  }, [wallpaperId]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.config, JSON.stringify(config));
@@ -776,6 +793,24 @@ export default function App() {
           <div className={`${activeView !== 'browser' ? 'hidden lg:block' : 'block'} lg:sticky lg:top-24`}>
             <MobileBrowserFrame
               config={config}
+              isDark={isDark}
+              onToggleTheme={() => setIsDark((d) => !d)}
+              homeTemplate={homeTemplate}
+              onChangeHomeTemplate={(tpl) => {
+                setHomeTemplate(tpl);
+                showToast(
+                  tpl === 'simple'
+                    ? 'Simple Home template enabled'
+                    : tpl === 'clean_grid'
+                      ? 'Clean Grid template enabled'
+                      : 'Accounts template enabled'
+                );
+              }}
+              wallpaperId={wallpaperId}
+              onChangeWallpaper={(wpId) => {
+                setWallpaperId(wpId);
+                showToast(wpId === 'none' ? 'Default solid background' : 'Wallpaper applied');
+              }}
               tabs={tabs}
               activeTab={activeTab}
               accountGroups={accountGroups}

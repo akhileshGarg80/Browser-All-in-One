@@ -1,4 +1,49 @@
-import type { AccountGroup, BrowserConfig, QuickSite, SearchEngineId } from '../types/browser';
+import type { AccountGroup, BrowserConfig, HomeTemplateId, QuickSite, SearchEngineId } from '../types/browser';
+
+const wallpaperAssetUrls = import.meta.glob<string>('../assets/images/wp_*.jpg', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+});
+
+function findWallpaperUrl(prefix: string): string {
+  const hit = Object.entries(wallpaperAssetUrls).find(([p]) => p.includes(`/wp_${prefix}`));
+  return hit ? hit[1] : '';
+}
+
+export const BUILT_IN_WALLPAPERS = [
+  { id: 'preset_sunset_lake', label: 'Sunset Lake', url: findWallpaperUrl('sunset_lake') },
+  { id: 'preset_aurora_peaks', label: 'Aurora Peaks', url: findWallpaperUrl('aurora_peaks') },
+  { id: 'preset_cosmic_nebula', label: 'Cosmic Nebula', url: findWallpaperUrl('cosmic_nebula') },
+  { id: 'preset_neon_rain', label: 'Neon Rain', url: findWallpaperUrl('neon_rain') },
+  { id: 'preset_sakura_moon', label: 'Sakura Moon', url: findWallpaperUrl('sakura_moon') },
+  { id: 'preset_alpine_emerald', label: 'Alpine Emerald', url: findWallpaperUrl('alpine_emerald') },
+  { id: 'preset_golden_desert', label: 'Golden Desert', url: findWallpaperUrl('golden_desert') },
+  { id: 'preset_ocean_biolum', label: 'Biolum Ocean', url: findWallpaperUrl('ocean_biolum') },
+  { id: 'preset_cyber_tokyo', label: 'Cyber Tokyo', url: findWallpaperUrl('cyber_tokyo') },
+  { id: 'preset_minimal_abstract', label: 'Silk Abstract', url: findWallpaperUrl('minimal_abstract') },
+];
+
+export const HOME_TEMPLATES: { id: HomeTemplateId; label: string; shortLabel: string; description: string }[] = [
+  {
+    id: 'simple',
+    label: 'Simple Home (Default)',
+    shortLabel: 'Simple',
+    description: 'Clean card with only built-in apps, YouTube & Google (no accounts)',
+  },
+  {
+    id: 'clean_grid',
+    label: 'Clean Grid (Minimal)',
+    shortLabel: 'Clean Grid',
+    description: 'Floating app icons directly on your wallpaper (no card box)',
+  },
+  {
+    id: 'accounts',
+    label: 'Accounts / Groups',
+    shortLabel: 'Accounts',
+    description: 'Separate Account 1/2/3/Other folders with isolated logins',
+  },
+];
 
 export const SEARCH_ENGINES: Record<
   SearchEngineId,

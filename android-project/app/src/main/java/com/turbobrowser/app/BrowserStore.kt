@@ -144,6 +144,7 @@ class BrowserStore(context: Context) {
 
     companion object {
         const val TEMPLATE_SIMPLE = "simple"
+        const val TEMPLATE_CLEAN_GRID = "clean_grid"
         const val TEMPLATE_ACCOUNTS = "accounts"
 
         const val RELOCK_SMART_2S = "smart_2s"

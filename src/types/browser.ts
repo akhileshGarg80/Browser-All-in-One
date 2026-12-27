@@ -4,6 +4,8 @@ export type SearchEngineId = 'google' | 'duckduckgo' | 'bing';
 
 export type StudioView = 'browser' | 'sites' | 'studio' | 'guide';
 
+export type HomeTemplateId = 'simple' | 'clean_grid' | 'accounts';
+
 export interface AccountGroup {
   id: string;
   name: string;

@@ -8,14 +8,20 @@ import {
   Check,
   ChevronRight,
   Clock,
+  Download,
   ExternalLink,
   EyeOff,
+  FileCheck2,
   Globe,
   Headphones,
   Home,
+  Image as ImageIcon,
+  LayoutGrid,
   Lock,
   Monitor,
+  Moon,
   MoreHorizontal,
+  Music2,
   Pencil,
   Plus,
   RotateCcw,
@@ -27,6 +33,7 @@ import {
   ShieldCheck,
   Smartphone,
   Star,
+  Sun,
   Trash2,
   UserPlus,
   X,
@@ -37,13 +44,16 @@ import type {
   BrowserConfig,
   BrowserTab,
   HistoryItem,
+  HomeTemplateId,
   QuickSite,
 } from '../types/browser';
 import {
+  BUILT_IN_WALLPAPERS,
   deriveTitleFromUrl,
   formatShortTime,
   getDisplayHost,
   GROUP_COLOR_SWATCHES,
+  HOME_TEMPLATES,
   SEARCH_ENGINES,
 } from '../lib/browserUtils';
 import { SiteIcon } from './SiteIcon';
@@ -53,6 +63,12 @@ const LOGO_SRC = '/src/assets/images/turbobrowser_logo_1797941989591.jpg';
 
 interface MobileBrowserFrameProps {
   config: BrowserConfig;
+  isDark: boolean;
+  onToggleTheme: () => void;
+  homeTemplate: HomeTemplateId;
+  onChangeHomeTemplate: (tpl: HomeTemplateId) => void;
+  wallpaperId: string;
+  onChangeWallpaper: (wpId: string) => void;
   tabs: BrowserTab[];
   activeTab: BrowserTab;
   accountGroups: AccountGroup[];
@@ -127,6 +143,8 @@ type OverlaySheet =
   | 'tabs'
   | 'menu'
   | 'settings'
+  | 'templates'
+  | 'wallpapers'
   | 'bookmarks'
   | 'history'
   | 'addSite'
@@ -136,6 +154,12 @@ type OverlaySheet =
 
 export function MobileBrowserFrame({
   config,
+  isDark,
+  onToggleTheme,
+  homeTemplate,
+  onChangeHomeTemplate,
+  wallpaperId,
+  onChangeWallpaper,
   tabs,
   activeTab,
   accountGroups,
@@ -580,22 +604,51 @@ export function MobileBrowserFrame({
     return 'ok';
   };
 
+  const activeWallpaper = useMemo(
+    () => BUILT_IN_WALLPAPERS.find((w) => w.id === wallpaperId) ?? null,
+    [wallpaperId]
+  );
+  const currentTemplateMeta = useMemo(
+    () => HOME_TEMPLATES.find((t) => t.id === homeTemplate) ?? HOME_TEMPLATES[0],
+    [homeTemplate]
+  );
+  const hasWp = Boolean(activeWallpaper?.url) && !hasUrl;
+
   const accentStyle = { color: config.accentColor };
   const accentBgStyle = { backgroundColor: config.accentColor };
 
   return (
     <div className="flex flex-col items-center">
       {/* Immersive Full-Height Phone Shell (Zero top URL bar, zero < > arrows) */}
-      <div className="relative flex h-[720px] w-full max-w-[390px] flex-col overflow-hidden rounded-[2.25rem] border border-slate-300 bg-[#F8FAFC] shadow-2xl shadow-slate-950/20 dark:border-slate-700/80 dark:bg-[#0B0F17] dark:shadow-black/60">
+      <div className="relative flex h-[720px] w-full max-w-[390px] flex-col overflow-hidden rounded-[2.25rem] border border-slate-300 bg-[#F4F6FB] shadow-2xl shadow-slate-950/20 dark:border-slate-700/80 dark:bg-[#0B0F17] dark:shadow-black/60">
+        {hasWp && activeWallpaper && (
+          <>
+            <img
+              src={activeWallpaper.url}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            />
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 ${
+                isDark ? 'bg-[#070B14]/45' : 'bg-[#F8FAFC]/50'
+              }`}
+            />
+          </>
+        )}
+
         {/* Minimal Status Bar */}
-        <div className="flex h-7 shrink-0 items-center justify-between px-5 text-[11px] font-medium text-slate-600 tabular-nums dark:text-slate-400">
+        <div className={`relative z-10 flex h-7 shrink-0 items-center justify-between px-5 text-[11px] font-medium tabular-nums ${
+          hasWp ? (isDark ? 'text-white/90' : 'text-slate-900') : 'text-slate-600 dark:text-slate-400'
+        }`}>
           <span>09:41</span>
           <div className="h-3.5 w-16 rounded-full bg-slate-900/90 dark:bg-black/80" aria-hidden="true" />
           <span>{activeTab.isIncognito ? 'Private' : '5G'}</span>
         </div>
 
         {/* Ultra-Slim Loading Progress Strip */}
-        <div className="h-[3px] w-full shrink-0 bg-transparent">
+        <div className="relative z-10 h-[3px] w-full shrink-0 bg-transparent">
           {activeTab.isLoading && (
             <div
               className="h-full transition-all duration-150"
@@ -605,15 +658,16 @@ export function MobileBrowserFrame({
         </div>
 
         {/* Immersive Main Viewport */}
-        <div className="relative flex-1 overflow-y-auto px-3.5 pb-4 pt-2 no-scrollbar">
+        <div className="relative z-10 flex-1 overflow-y-auto px-3.5 pb-4 pt-2 no-scrollbar">
           {!hasUrl ? (
-            /* Grouped Account Spaces Home Screen (Horizontal scrollable rows + trailing + Add + Home-only tiny settings icon) */
             <div className="relative flex min-h-full flex-col justify-between gap-4">
-              {/* Soft Ambient Wave Glow behind Header */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -left-8 -right-8 -top-6 h-36 rounded-b-[45%] bg-gradient-to-br from-cyan-500/20 via-indigo-500/15 to-fuchsia-500/20 blur-2xl"
-              />
+              {/* Soft Ambient Wave Glow behind Header (hidden when wallpaper is active) */}
+              {!hasWp && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -left-8 -right-8 -top-6 h-36 rounded-b-[45%] bg-gradient-to-br from-cyan-500/20 via-indigo-500/15 to-fuchsia-500/20 blur-2xl"
+                />
+              )}
 
               <div className="relative space-y-4">
                 {/* Tiny Subtle Settings Gear Icon — Home Screen ONLY (auto-hides when any website/app opens) */}
@@ -655,129 +709,204 @@ export function MobileBrowserFrame({
                   </p>
                 </div>
 
-                {/* Folder-Tab Neon Grouped Account Rows (No per-row edit icon, single horizontal scroll row + always 1 empty + Add icon) */}
-                <div className="space-y-3.5 pt-1">
-                  {accountGroups.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300/70 bg-white/70 px-5 py-9 text-center dark:border-white/15 dark:bg-[#0E1523]/80">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cyan-500/15 text-cyan-400">
-                        <Plus className="h-5 w-5" />
-                      </div>
-                      <h3 className="mt-3 font-display text-sm font-bold text-slate-900 dark:text-white">
-                        Clean Home — No tabs yet
-                      </h3>
-                      <p className="mt-1 max-w-[230px] text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                        Create your own account tabs and add only the apps you use.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedManageGroupId('');
-                          setShowNewGroupForm(true);
-                          setConfirmClearAll(false);
-                          setSheet('manageHome');
-                        }}
-                        style={accentBgStyle}
-                        className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-sm"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Create Account Tab</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onRestoreDefaults}
-                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        <span>Restore default tabs</span>
-                      </button>
+                {/* Home Screen Content — Driven by Selected Template (DEFAULT: simple — NO accounts!) */}
+                {homeTemplate !== 'accounts' ? (
+                  <div
+                    className={`mt-2 rounded-[24px] px-3 py-6 ${
+                      homeTemplate === 'simple'
+                        ? 'border border-slate-900/10 bg-white/80 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-[#0E1523]/70'
+                        : 'bg-transparent'
+                    }`}
+                  >
+                    <div className="grid grid-cols-3 justify-items-center gap-x-2 gap-y-5">
+                      {[
+                        {
+                          id: 'yt-music',
+                          label: 'YT Music',
+                          bg: '#FF0033',
+                          icon: <Music2 className="h-7 w-7 text-white" />,
+                          onClick: () => onNavigate('https://music.youtube.com'),
+                        },
+                        {
+                          id: 'turbo-saver',
+                          label: 'Turbo Saver',
+                          bg: '#0EA5E9',
+                          icon: <Download className="h-7 w-7 text-white" />,
+                          onClick: () => onNavigate('https://www.youtube.com'),
+                        },
+                        {
+                          id: 'exam-studio',
+                          label: 'Exam Studio',
+                          bg: '#10B981',
+                          icon: <FileCheck2 className="h-7 w-7 text-white" />,
+                          onClick: () => onNavigate('https://www.google.com'),
+                        },
+                      ].map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={item.onClick}
+                          className="group flex w-[84px] flex-col items-center gap-1.5 rounded-2xl p-1 transition-transform active:scale-95"
+                        >
+                          <div
+                            style={{ backgroundColor: item.bg }}
+                            className="flex h-[58px] w-[58px] items-center justify-center rounded-[18px] border border-white/25 shadow-md transition-transform group-hover:-translate-y-0.5"
+                          >
+                            {item.icon}
+                          </div>
+                          <span className="w-full truncate text-center text-[11.5px] font-semibold text-slate-900 dark:text-slate-100">
+                            {item.label}
+                          </span>
+                        </button>
+                      ))}
                     </div>
-                  ) : accountGroups.map((group) => {
-                    const otherGroup = accountGroups.find((g) => g.isOther || g.id === 'grp-other');
-                    const groupSites = quickSites.filter((s) => {
-                      if (s.groupId === group.id) return true;
-                      if (!s.groupId && otherGroup && group.id === otherGroup.id) return true;
-                      return false;
-                    });
-                    return (
-                      <div key={group.id} className="relative">
-                        {/* Folder Tab Header Pill on Top-Left (Clean unboxed name inside glowing folder ear) */}
-                        <div className="flex items-end">
+
+                    <div className="mt-5 flex items-center justify-center gap-5">
+                      {[
+                        { name: 'YouTube', url: 'https://www.youtube.com', accent: '#FF0000' },
+                        { name: 'Google', url: 'https://www.google.com', accent: '#4285F4' },
+                      ].map((site) => (
+                        <button
+                          key={site.url}
+                          type="button"
+                          onClick={() => onNavigate(site.url)}
+                          className="group flex w-[84px] flex-col items-center gap-1.5 rounded-2xl p-1 transition-transform active:scale-95"
+                        >
+                          <SiteIcon
+                            name={site.name}
+                            url={site.url}
+                            fallbackColor={site.accent}
+                            className="h-[58px] w-[58px] rounded-[18px] border border-slate-900/10 shadow-md transition-transform group-hover:-translate-y-0.5 dark:border-white/20"
+                          />
+                          <span className="w-full truncate text-center text-[11.5px] font-semibold text-slate-900 dark:text-slate-100">
+                            {site.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  /* Accounts / Groups Template (Optional — enabled inside Settings → Home Template) */
+                  <div className="space-y-3.5 pt-1">
+                    {accountGroups.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300/70 bg-white/70 px-5 py-9 text-center dark:border-white/15 dark:bg-[#0E1523]/80">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cyan-500/15 text-cyan-400">
+                          <Plus className="h-5 w-5" />
+                        </div>
+                        <h3 className="mt-3 font-display text-sm font-bold text-slate-900 dark:text-white">
+                          Clean Home — No tabs yet
+                        </h3>
+                        <p className="mt-1 max-w-[230px] text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                          Create your own account tabs and add only the apps you use.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedManageGroupId('');
+                            setShowNewGroupForm(true);
+                            setConfirmClearAll(false);
+                            setSheet('manageHome');
+                          }}
+                          style={accentBgStyle}
+                          className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-sm"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Create Account Tab</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onRestoreDefaults}
+                          className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>Restore default tabs</span>
+                        </button>
+                      </div>
+                    ) : accountGroups.map((group) => {
+                      const otherGroup = accountGroups.find((g) => g.isOther || g.id === 'grp-other');
+                      const groupSites = quickSites.filter((s) => {
+                        if (s.groupId === group.id) return true;
+                        if (!s.groupId && otherGroup && group.id === otherGroup.id) return true;
+                        return false;
+                      });
+                      return (
+                        <div key={group.id} className="relative">
+                          <div className="flex items-end">
+                            <div
+                              style={{
+                                borderColor: `${group.color}CC`,
+                                boxShadow: `0 -2px 12px ${group.color}33`,
+                              }}
+                              className="relative z-10 -mb-[1px] inline-flex max-w-[68%] items-center rounded-t-[13px] border border-b-0 bg-white/90 px-3.5 py-1 text-slate-900 dark:bg-[#0D1320] dark:text-white"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="mr-1.5 h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: group.color }}
+                              />
+                              <span className="truncate text-[12px] font-semibold tracking-tight">
+                                {group.name}
+                              </span>
+                            </div>
+                          </div>
+
                           <div
                             style={{
                               borderColor: `${group.color}CC`,
-                              boxShadow: `0 -2px 12px ${group.color}33`,
+                              boxShadow: `0 0 18px ${group.color}29, inset 0 1px 0 ${group.color}33`,
                             }}
-                            className="relative z-10 -mb-[1px] inline-flex max-w-[68%] items-center rounded-t-[13px] border border-b-0 bg-[#111827] px-3.5 py-1 text-white dark:bg-[#0D1320]"
+                            className="relative overflow-hidden rounded-b-[18px] rounded-tr-[18px] border bg-white/85 px-2.5 py-2.5 backdrop-blur-md dark:bg-[#0E1523]/90"
                           >
-                            <span
-                              aria-hidden="true"
-                              className="mr-1.5 h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: group.color }}
-                            />
-                            <span className="truncate text-[12px] font-semibold tracking-tight text-white">
-                              {group.name}
-                            </span>
-                          </div>
-                        </div>
+                            <div className="no-scrollbar flex flex-nowrap items-start gap-2 overflow-x-auto pb-0.5">
+                              {groupSites.map((site) => (
+                                <button
+                                  key={site.id}
+                                  type="button"
+                                  onClick={() => onOpenQuickSite(site)}
+                                  className="group flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-xl p-0.5 transition-transform active:scale-95"
+                                >
+                                  <div
+                                    className="rounded-[15px] p-[1.5px]"
+                                    style={{
+                                      background: `linear-gradient(135deg, ${group.color}66, rgba(255,255,255,0.12))`,
+                                    }}
+                                  >
+                                    <SiteIcon
+                                      name={site.name}
+                                      url={site.url}
+                                      fallbackColor={site.accent}
+                                      className="h-[48px] w-[48px] rounded-[13.5px] transition-transform group-hover:-translate-y-0.5"
+                                    />
+                                  </div>
+                                  <span className="w-full truncate text-center text-[10px] font-medium text-slate-800 dark:text-slate-200">
+                                    {site.name}
+                                  </span>
+                                </button>
+                              ))}
 
-                        {/* Glowing Card Shell with Single Horizontal Scroll Row */}
-                        <div
-                          style={{
-                            borderColor: `${group.color}CC`,
-                            boxShadow: `0 0 18px ${group.color}29, inset 0 1px 0 ${group.color}33`,
-                          }}
-                          className="relative overflow-hidden rounded-b-[18px] rounded-tr-[18px] border bg-[#0E1523]/95 px-2.5 py-2.5"
-                        >
-                          <div className="no-scrollbar flex flex-nowrap items-start gap-2 overflow-x-auto pb-0.5">
-                            {groupSites.map((site) => (
                               <button
-                                key={site.id}
                                 type="button"
-                                onClick={() => onOpenQuickSite(site)}
+                                onClick={() => openAddSiteForGroup(group.id)}
+                                aria-label={`Add app to ${group.name}`}
                                 className="group flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-xl p-0.5 transition-transform active:scale-95"
                               >
                                 <div
-                                  className="rounded-[15px] p-[1.5px]"
-                                  style={{
-                                    background: `linear-gradient(135deg, ${group.color}66, rgba(255,255,255,0.12))`,
-                                  }}
+                                  style={{ borderColor: `${group.color}80` }}
+                                  className="flex h-[51px] w-[51px] items-center justify-center rounded-[15px] border border-dashed bg-slate-900/5 text-slate-600 transition-colors group-hover:bg-slate-900/10 dark:bg-white/[0.04] dark:text-slate-300 dark:group-hover:bg-white/[0.09] dark:group-hover:text-white"
                                 >
-                                  <SiteIcon
-                                    name={site.name}
-                                    url={site.url}
-                                    fallbackColor={site.accent}
-                                    className="h-[48px] w-[48px] rounded-[13.5px] transition-transform group-hover:-translate-y-0.5"
-                                  />
+                                  <Plus className="h-5 w-5" />
                                 </div>
-                                <span className="w-full truncate text-center text-[10px] font-medium text-slate-200">
-                                  {site.name}
+                                <span className="w-full truncate text-center text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                                  Add
                                 </span>
                               </button>
-                            ))}
-
-                            {/* Always ONE Empty Dashed + Add Icon at End of Every Row */}
-                            <button
-                              type="button"
-                              onClick={() => openAddSiteForGroup(group.id)}
-                              aria-label={`Add app to ${group.name}`}
-                              className="group flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-xl p-0.5 transition-transform active:scale-95"
-                            >
-                              <div
-                                style={{ borderColor: `${group.color}80` }}
-                                className="flex h-[51px] w-[51px] items-center justify-center rounded-[15px] border border-dashed bg-white/[0.04] text-slate-300 transition-colors group-hover:bg-white/[0.09] group-hover:text-white"
-                              >
-                                <Plus className="h-5 w-5" />
-                              </div>
-                              <span className="w-full truncate text-center text-[10px] font-medium text-slate-400">
-                                Add
-                              </span>
-                            </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Recent Activity / Bookmarks Strip */}
                 {(bookmarks.length > 0 || history.length > 0) && (
@@ -1452,6 +1581,24 @@ export function MobileBrowserFrame({
 
                   {[
                     {
+                      icon: LayoutGrid,
+                      label: 'Home Template',
+                      meta: currentTemplateMeta.shortLabel,
+                      action: () => setSheet('templates'),
+                    },
+                    {
+                      icon: isDark ? Sun : Moon,
+                      label: 'Theme Mode',
+                      meta: isDark ? 'Dark' : 'Light',
+                      action: () => onToggleTheme(),
+                    },
+                    {
+                      icon: ImageIcon,
+                      label: 'Background Wallpaper',
+                      meta: activeWallpaper ? activeWallpaper.label : `${BUILT_IN_WALLPAPERS.length} HD`,
+                      action: () => setSheet('wallpapers'),
+                    },
+                    {
                       icon: Settings,
                       label: 'Manage Spaces & Apps',
                       meta: `${accountGroups.length} tabs`,
@@ -1572,6 +1719,118 @@ export function MobileBrowserFrame({
                       </button>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Home Screen Template Picker Sheet */}
+              {sheet === 'templates' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                      Home Screen Template
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setSheet('settings')}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      Back
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {HOME_TEMPLATES.map((tpl) => {
+                      const active = homeTemplate === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeHomeTemplate(tpl.id);
+                            setSheet('none');
+                          }}
+                          style={active ? { borderColor: config.accentColor } : undefined}
+                          className={`flex w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
+                            active
+                              ? 'bg-blue-500/10 dark:bg-blue-500/15'
+                              : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-[#131A26] dark:hover:bg-[#1B2434]'
+                          }`}
+                        >
+                          <div>
+                            <div className="text-sm font-bold text-slate-900 dark:text-white">
+                              {tpl.label}
+                            </div>
+                            <div className="mt-0.5 text-[11.5px] leading-snug text-slate-600 dark:text-slate-400">
+                              {tpl.description}
+                            </div>
+                          </div>
+                          {active && (
+                            <span
+                              style={{ backgroundColor: config.accentColor }}
+                              className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white"
+                            >
+                              <Check className="h-3 w-3" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 10 Built-in HD Wallpapers Picker Sheet */}
+              {sheet === 'wallpapers' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                      Wallpapers ({BUILT_IN_WALLPAPERS.length})
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setSheet('settings')}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      Back
+                    </button>
+                  </div>
+                  <div className="grid max-h-[340px] grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 no-scrollbar">
+                    {BUILT_IN_WALLPAPERS.map((wp) => {
+                      const active = wallpaperId === wp.id;
+                      return (
+                        <button
+                          key={wp.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeWallpaper(wp.id);
+                            setSheet('none');
+                          }}
+                          style={active ? { borderColor: config.accentColor } : undefined}
+                          className={`group relative h-28 overflow-hidden rounded-2xl border-2 text-left transition-transform active:scale-95 ${
+                            active ? '' : 'border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <img
+                            src={wp.url}
+                            alt={wp.label}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          />
+                          <div className="absolute inset-x-0 bottom-0 bg-[#070B14]/70 px-2 py-1 text-center text-[11px] font-semibold text-white backdrop-blur-sm">
+                            {active ? `✓ ${wp.label}` : wp.label}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeWallpaper('none');
+                      setSheet('none');
+                    }}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-[#1B2434] dark:text-slate-200 dark:hover:bg-[#243045]"
+                  >
+                    Default Solid Background
+                  </button>
                 </div>
               )}
 

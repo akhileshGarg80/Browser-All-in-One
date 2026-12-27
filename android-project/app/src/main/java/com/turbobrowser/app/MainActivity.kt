@@ -2112,20 +2112,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderQuickSites() {
         quickSitesContainer.removeAllViews()
-        val isSimple = store.homeTemplate == BrowserStore.TEMPLATE_SIMPLE
+        val tpl = store.homeTemplate
+        val isNoAccountsTemplate = tpl == BrowserStore.TEMPLATE_SIMPLE || tpl == BrowserStore.TEMPLATE_CLEAN_GRID
         if (::btnHomeEdit.isInitialized) {
-            btnHomeEdit.visibility = if (isSimple) View.GONE else View.VISIBLE
+            btnHomeEdit.visibility = if (isNoAccountsTemplate) View.GONE else View.VISIBLE
         }
         if (::homeGestureTip.isInitialized) {
-            homeGestureTip.text = if (isSimple) {
+            homeGestureTip.text = if (isNoAccountsTemplate) {
                 "Tap any app to open · Change template in Settings"
             } else {
                 "Swipe rows left/right · Hold bottom bar 0.25s for tabs"
             }
         }
-        if (isSimple) {
+        if (isNoAccountsTemplate) {
             homeEditMode = false
-            renderSimpleHomeGrid()
+            renderSimpleHomeGrid(floatingNoCard = (tpl == BrowserStore.TEMPLATE_CLEAN_GRID))
             renderRecentEntries()
             return
         }
@@ -2510,21 +2511,23 @@ class MainActivity : AppCompatActivity() {
      * Clean first-time Home Screen (NO account folders):
      * Shows ONLY built-in apps (YT Music, Turbo Saver, Exam Studio) + real YouTube + Google.
      */
-    private fun renderSimpleHomeGrid() {
+    private fun renderSimpleHomeGrid(floatingNoCard: Boolean = false) {
         val light = isLightUi()
         val labelColor = if (light) Color.parseColor("#1E293B") else Color.parseColor("#F1F5F9")
 
         val cardContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(12), dp(22), dp(12), dp(20))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(24).toFloat()
-                setColor(uiCardFill())
-                setStroke(dp(1), uiCardStroke())
+            setPadding(dp(12), dp(if (floatingNoCard) 28 else 22), dp(12), dp(if (floatingNoCard) 24 else 20))
+            if (!floatingNoCard) {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(24).toFloat()
+                    setColor(uiCardFill())
+                    setStroke(dp(1), uiCardStroke())
+                }
+                elevation = if (light) dp(2).toFloat() else dp(4).toFloat()
             }
-            elevation = if (light) dp(2).toFloat() else dp(4).toFloat()
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -3721,7 +3724,11 @@ class MainActivity : AppCompatActivity() {
             else -> "OFF"
         }
 
-        val templateStatus = if (store.homeTemplate == BrowserStore.TEMPLATE_SIMPLE) "Simple" else "Accounts"
+        val templateStatus = when (store.homeTemplate) {
+            BrowserStore.TEMPLATE_CLEAN_GRID -> "Clean Grid"
+            BrowserStore.TEMPLATE_ACCOUNTS -> "Accounts"
+            else -> "Simple"
+        }
         val themeStatus = if (store.darkMode) "Dark" else "Light"
 
         val items = listOf(
@@ -3895,27 +3902,37 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHomeTemplatePickerDialog() {
         val options = arrayOf(
-            "Simple Home (Clean)\nBuilt-in apps + YouTube + Google (no accounts)",
+            "Simple Home (Default)\nCard grid: Built-in apps + YouTube + Google",
+            "Clean Grid (Minimal)\nFloating apps directly on wallpaper (no card)",
             "Accounts / Groups\nSeparate Account 1/2/3/Other login folders"
         )
-        val checkedIdx = if (store.homeTemplate == BrowserStore.TEMPLATE_SIMPLE) 0 else 1
+        val checkedIdx = when (store.homeTemplate) {
+            BrowserStore.TEMPLATE_CLEAN_GRID -> 1
+            BrowserStore.TEMPLATE_ACCOUNTS -> 2
+            else -> 0
+        }
         AlertDialog.Builder(this)
             .setTitle("Home Screen Template")
             .setSingleChoiceItems(options, checkedIdx) { dialog, which ->
-                val newTemplate = if (which == 0) BrowserStore.TEMPLATE_SIMPLE else BrowserStore.TEMPLATE_ACCOUNTS
+                val newTemplate = when (which) {
+                    1 -> BrowserStore.TEMPLATE_CLEAN_GRID
+                    2 -> BrowserStore.TEMPLATE_ACCOUNTS
+                    else -> BrowserStore.TEMPLATE_SIMPLE
+                }
                 store.homeTemplate = newTemplate
-                if (newTemplate == BrowserStore.TEMPLATE_SIMPLE) {
+                if (newTemplate != BrowserStore.TEMPLATE_ACCOUNTS) {
                     homeEditMode = false
                 }
                 renderQuickSites()
                 renderSettingsOverlayItems()
                 syncUi()
                 dialog.dismiss()
-                Toast.makeText(
-                    this,
-                    if (which == 0) "Simple Home activated" else "Accounts template activated",
-                    Toast.LENGTH_SHORT
-                ).show()
+                val label = when (which) {
+                    1 -> "Clean Grid"
+                    2 -> "Accounts"
+                    else -> "Simple Home"
+                }
+                Toast.makeText(this, "$label template activated", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
             .show()
