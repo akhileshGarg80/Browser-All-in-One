@@ -126,6 +126,14 @@ class BrowserStore(context: Context) {
         get() = prefs.getString("ext_app_lock_relock_mode", RELOCK_SMART_30S) ?: RELOCK_SMART_30S
         set(value) = prefs.edit().putString("ext_app_lock_relock_mode", value).apply()
 
+    var homeTemplate: String
+        get() = prefs.getString("home_template", TEMPLATE_SIMPLE) ?: TEMPLATE_SIMPLE
+        set(value) = prefs.edit().putString("home_template", value).apply()
+
+    var darkMode: Boolean
+        get() = prefs.getBoolean("dark_mode", true)
+        set(value) = prefs.edit().putBoolean("dark_mode", value).apply()
+
     var wallpaperId: String
         get() = prefs.getString("wallpaper_id", WALLPAPER_NONE) ?: WALLPAPER_NONE
         set(value) = prefs.edit().putString("wallpaper_id", value).apply()
@@ -135,6 +143,9 @@ class BrowserStore(context: Context) {
         set(value) = prefs.edit().putString("custom_wallpaper_path", value).apply()
 
     companion object {
+        const val TEMPLATE_SIMPLE = "simple"
+        const val TEMPLATE_ACCOUNTS = "accounts"
+
         const val RELOCK_SMART_2S = "smart_2s"
         const val RELOCK_SMART_30S = "smart_30s"
         const val RELOCK_SMART_2M = "smart_2m"
@@ -146,6 +157,12 @@ class BrowserStore(context: Context) {
         const val WALLPAPER_AURORA = "preset_aurora_peaks"
         const val WALLPAPER_COSMIC = "preset_cosmic_nebula"
         const val WALLPAPER_NEON = "preset_neon_rain"
+        const val WALLPAPER_SAKURA = "preset_sakura_moon"
+        const val WALLPAPER_ALPINE = "preset_alpine_emerald"
+        const val WALLPAPER_DESERT = "preset_golden_desert"
+        const val WALLPAPER_OCEAN = "preset_ocean_biolum"
+        const val WALLPAPER_CYBER = "preset_cyber_tokyo"
+        const val WALLPAPER_ABSTRACT = "preset_minimal_abstract"
         const val WALLPAPER_CUSTOM = "custom"
 
         const val APP_URI_YT_MUSIC = "turboapp://youtube-music"

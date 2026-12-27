@@ -393,8 +393,8 @@ object YouTubeMusicEngine {
             val url = URL("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 9000
-                readTimeout = 12000
+                connectTimeout = 6500
+                readTimeout = 8500
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("User-Agent", DESKTOP_UA)
@@ -420,7 +420,7 @@ object YouTubeMusicEngine {
                 } else {
                     put("query", query.orEmpty())
                     // Video filter only (skip channels/playlists so every row is directly playable music)
-                    put("params", "EgIQAQ%3D%3D")
+                    put("params", "EgIQAQ==")
                 }
             }
 
@@ -546,7 +546,7 @@ object YouTubeMusicEngine {
         // Filter out live streams (no duration) and ultra-long multi-hour compilations (>25 min)
         if (duration.isBlank()) return null
         val seconds = parseDurationSeconds(duration)
-        if (seconds in 1..25 || seconds > 25 * 60) return null
+        if (seconds in 1..15 || seconds > 90 * 60) return null
 
         val thumbs = vr.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
         var thumbUrl = ""

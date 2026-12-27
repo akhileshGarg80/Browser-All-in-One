@@ -797,17 +797,55 @@ class TurboSaverController(
         header.addView(meta)
         card.addView(header)
 
-        val sortedOptions = res.options.sortedBy { opt ->
-            when {
-                !opt.isAudio && !opt.isThumbnail && !opt.useYtDlp -> 0
-                opt.isAudio && !opt.useYtDlp -> 1
-                !opt.isAudio && !opt.isThumbnail && opt.useYtDlp -> 2
-                opt.isAudio && opt.useYtDlp -> 3
-                else -> 4
+        val videoOptions = res.options
+            .filter { !it.isAudio && !it.isThumbnail }
+            .sortedBy { if (it.useYtDlp) 1 else 0 }
+        val audioOptions = res.options
+            .filter { it.isAudio && !it.isThumbnail }
+            .sortedBy { if (it.useYtDlp) 1 else 0 }
+        val imageOptions = res.options.filter { it.isThumbnail }
+
+        fun addSectionDivider(title: String, dotColor: Int, addTopGap: Boolean) {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (addTopGap) topMargin = dp(8)
+                    bottomMargin = dp(7)
+                }
             }
+            val leftLine = View(activity).apply {
+                setBackgroundColor(Color.parseColor("#33FFFFFF"))
+                layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f).apply { marginEnd = dp(8) }
+            }
+            val pill = TextView(activity).apply {
+                text = title
+                textSize = 10.5f
+                letterSpacing = 0.08f
+                setTextColor(dotColor)
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(10), dp(3), dp(10), dp(3))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(999).toFloat()
+                    setColor(Color.argb(38, Color.red(dotColor), Color.green(dotColor), Color.blue(dotColor)))
+                    setStroke(dp(1), Color.argb(110, Color.red(dotColor), Color.green(dotColor), Color.blue(dotColor)))
+                }
+            }
+            val rightLine = View(activity).apply {
+                setBackgroundColor(Color.parseColor("#33FFFFFF"))
+                layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f).apply { marginStart = dp(8) }
+            }
+            row.addView(leftLine)
+            row.addView(pill)
+            row.addView(rightLine)
+            card.addView(row)
         }
 
-        sortedOptions.forEach { opt ->
+        fun addOptionButton(opt: SaverMediaOption) {
             val bgColor = when {
                 opt.isThumbnail -> Color.parseColor("#2AFFFFFF")
                 opt.isAudio -> Color.parseColor("#8B5CF6")
@@ -840,6 +878,19 @@ class TurboSaverController(
                     startInAppDownload(res.title, res.platform, opt)
                 }
             })
+        }
+
+        if (videoOptions.isNotEmpty()) {
+            addSectionDivider("VIDEO (MP4)", Color.parseColor("#38BDF8"), addTopGap = false)
+            videoOptions.forEach { addOptionButton(it) }
+        }
+        if (audioOptions.isNotEmpty()) {
+            addSectionDivider("AUDIO / MUSIC (MP3 · M4A)", Color.parseColor("#C4B5FD"), addTopGap = videoOptions.isNotEmpty())
+            audioOptions.forEach { addOptionButton(it) }
+        }
+        if (imageOptions.isNotEmpty()) {
+            addSectionDivider("THUMBNAIL / IMAGE", Color.parseColor("#CBD5E1"), addTopGap = videoOptions.isNotEmpty() || audioOptions.isNotEmpty())
+            imageOptions.forEach { addOptionButton(it) }
         }
 
         if (!res.fallbackMessage.isNullOrBlank()) {

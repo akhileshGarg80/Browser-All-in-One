@@ -55,6 +55,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.PagerSnapHelper
@@ -126,11 +127,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var recentsNewTabBtn: Button
     private lateinit var recentsDoneBtn: Button
     private lateinit var btnHomeApps: LinearLayout
+    private lateinit var btnHomeAppsIcon: ImageView
+    private lateinit var btnHomeAppsLabel: TextView
+    private lateinit var btnHomeSettings: ImageButton
+    private lateinit var rootShellFrame: FrameLayout
+    private lateinit var homeBrandTitle: TextView
+    private lateinit var homeBrandSubtitle: TextView
+    private lateinit var homeGestureTip: TextView
+    private lateinit var urlSearchIcon: ImageView
+    private lateinit var btnHome: ImageButton
     private lateinit var settingsOverlay: FrameLayout
+    private lateinit var settingsTitle: TextView
     private lateinit var settingsItemsContainer: LinearLayout
     private lateinit var btnSettingsClose: ImageButton
     private var isSettingsOpen = false
     private lateinit var appsHubOverlay: FrameLayout
+    private lateinit var appsHubTitle: TextView
+    private lateinit var appsHubSubtitle: TextView
     private lateinit var appsHubItemsContainer: LinearLayout
     private lateinit var btnAppsHubClose: ImageButton
     private var isAppsHubOpen = false
@@ -251,6 +264,15 @@ class MainActivity : AppCompatActivity() {
         recentsNewTabBtn = findViewById(R.id.btnRecentsNewTab)
         recentsDoneBtn = findViewById(R.id.btnRecentsDone)
         btnHomeApps = findViewById(R.id.btnHomeApps)
+        btnHomeAppsIcon = findViewById(R.id.btnHomeAppsIcon)
+        btnHomeAppsLabel = findViewById(R.id.btnHomeAppsLabel)
+        btnHomeSettings = findViewById(R.id.btnHomeSettings)
+        rootShellFrame = findViewById(R.id.rootShellFrame)
+        homeBrandTitle = findViewById(R.id.homeBrandTitle)
+        homeBrandSubtitle = findViewById(R.id.homeBrandSubtitle)
+        homeGestureTip = findViewById(R.id.homeGestureTip)
+        urlSearchIcon = findViewById(R.id.urlSearchIcon)
+        btnHome = findViewById(R.id.btnHome)
         btnHomeApps.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(999).toFloat()
@@ -258,6 +280,7 @@ class MainActivity : AppCompatActivity() {
             setStroke(dp(1), Color.parseColor("#3DFFFFFF"))
         }
         settingsOverlay = findViewById(R.id.settingsOverlay)
+        settingsTitle = findViewById(R.id.settingsTitle)
         settingsItemsContainer = findViewById(R.id.settingsItemsContainer)
         btnSettingsClose = findViewById(R.id.btnSettingsClose)
         btnSettingsClose.background = GradientDrawable().apply {
@@ -267,6 +290,8 @@ class MainActivity : AppCompatActivity() {
         }
         btnSettingsClose.setOnClickListener { closeSettingsOverlay() }
         appsHubOverlay = findViewById(R.id.appsHubOverlay)
+        appsHubTitle = findViewById(R.id.appsHubTitle)
+        appsHubSubtitle = findViewById(R.id.appsHubSubtitle)
         appsHubItemsContainer = findViewById(R.id.appsHubItemsContainer)
         btnAppsHubClose = findViewById(R.id.btnAppsHubClose)
         btnAppsHubClose.background = GradientDrawable().apply {
@@ -442,27 +467,143 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private fun isLightUi(): Boolean = !store.darkMode
+
+    private fun uiTextPrimary(): Int =
+        if (isLightUi()) Color.parseColor("#0F172A") else Color.WHITE
+
+    private fun uiTextSecondary(): Int =
+        if (isLightUi()) Color.parseColor("#475569") else Color.parseColor("#CBD5E1")
+
+    private fun uiTextMuted(): Int =
+        if (isLightUi()) Color.parseColor("#64748B") else Color.parseColor("#94A3B8")
+
+    private fun uiSurfaceSolid(): Int =
+        if (isLightUi()) Color.parseColor("#F4F6FB") else ContextCompat.getColor(this, R.color.tb_background)
+
+    private fun uiCardFill(strong: Boolean = false): Int = when {
+        isLightUi() && hasActiveWallpaper -> Color.parseColor(if (strong) "#DCEEF2F9" else "#C2F8FAFC")
+        isLightUi() -> Color.parseColor("#FFFFFF")
+        hasActiveWallpaper -> Color.parseColor(if (strong) "#6E0E1523" else "#5C0E1523")
+        else -> Color.parseColor("#E6111827")
+    }
+
+    private fun uiCardStroke(): Int = when {
+        isLightUi() && hasActiveWallpaper -> Color.parseColor("#2E0F172A")
+        isLightUi() -> Color.parseColor("#1A0F172A")
+        hasActiveWallpaper -> Color.parseColor("#38FFFFFF")
+        else -> Color.parseColor("#243045")
+    }
+
+    private fun uiOverlayBgColor(): Int = when {
+        isLightUi() && hasActiveWallpaper -> Color.parseColor("#4DF8FAFC")
+        isLightUi() -> Color.parseColor("#F5F4F6FB")
+        hasActiveWallpaper -> Color.parseColor("#38050912")
+        else -> Color.parseColor("#F5070A10")
+    }
+
+    private fun applySystemThemeChrome() {
+        val light = isLightUi()
+        val bgSolid = uiSurfaceSolid()
+        val textPrimary = uiTextPrimary()
+        val textSecondary = uiTextSecondary()
+        val textMuted = uiTextMuted()
+
+        if (::rootShellFrame.isInitialized) rootShellFrame.setBackgroundColor(bgSolid)
+        if (::appWallpaperScrim.isInitialized) {
+            appWallpaperScrim.setBackgroundColor(
+                if (light) Color.parseColor("#62F8FAFC") else Color.parseColor("#3D070B14")
+            )
+        }
+        if (::homeBrandTitle.isInitialized) homeBrandTitle.setTextColor(textPrimary)
+        if (::homeBrandSubtitle.isInitialized) homeBrandSubtitle.setTextColor(textSecondary)
+        if (::homeGestureTip.isInitialized) homeGestureTip.setTextColor(textMuted)
+        if (::recentSectionTitle.isInitialized) recentSectionTitle.setTextColor(textSecondary)
+        if (::btnHomeApps.isInitialized) {
+            btnHomeApps.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(
+                    when {
+                        light && hasActiveWallpaper -> Color.parseColor("#C2F8FAFC")
+                        light -> Color.parseColor("#E2E8F0")
+                        else -> Color.parseColor("#520E1523")
+                    }
+                )
+                setStroke(
+                    dp(1),
+                    if (light) Color.parseColor("#240F172A") else Color.parseColor("#3DFFFFFF")
+                )
+            }
+        }
+        if (::btnHomeAppsIcon.isInitialized) btnHomeAppsIcon.setColorFilter(textPrimary)
+        if (::btnHomeAppsLabel.isInitialized) btnHomeAppsLabel.setTextColor(textPrimary)
+        if (::btnHomeSettings.isInitialized) btnHomeSettings.setColorFilter(textSecondary)
+        if (::settingsTitle.isInitialized) settingsTitle.setTextColor(textPrimary)
+        if (::appsHubTitle.isInitialized) appsHubTitle.setTextColor(textPrimary)
+        if (::appsHubSubtitle.isInitialized) appsHubSubtitle.setTextColor(textSecondary)
+
+        val closeBgColor = if (light) Color.parseColor("#180F172A") else Color.parseColor("#33FFFFFF")
+        val closeStrokeColor = if (light) Color.parseColor("#240F172A") else Color.parseColor("#33FFFFFF")
+        if (::btnSettingsClose.isInitialized) {
+            btnSettingsClose.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(closeBgColor)
+                setStroke(dp(1), closeStrokeColor)
+            }
+            btnSettingsClose.setColorFilter(textPrimary)
+        }
+        if (::btnAppsHubClose.isInitialized) {
+            btnAppsHubClose.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(closeBgColor)
+                setStroke(dp(1), closeStrokeColor)
+            }
+            btnAppsHubClose.setColorFilter(textPrimary)
+        }
+        if (::urlInput.isInitialized) {
+            urlInput.setTextColor(textPrimary)
+            urlInput.setHintTextColor(textMuted)
+        }
+        if (::urlSearchIcon.isInitialized) urlSearchIcon.setColorFilter(textSecondary)
+        if (::btnReload.isInitialized) btnReload.setColorFilter(textSecondary)
+        if (::btnHome.isInitialized) btnHome.setColorFilter(textPrimary)
+        if (::btnTabs.isInitialized) btnTabs.setTextColor(textPrimary)
+        if (::btnHomeEdit.isInitialized) updateHomeEditButtonUi()
+
+        @Suppress("DEPRECATION")
+        window.statusBarColor = bgSolid
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = bgSolid
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+    }
+
     private fun styleDockAndRecentsChrome() {
         val accentColor = ContextCompat.getColor(this, R.color.tb_accent)
+        val light = isLightUi()
+        applySystemThemeChrome()
 
         bottomBar.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(28).toFloat()
-            setColor(ContextCompat.getColor(this@MainActivity, R.color.tb_surface))
-            setStroke(dp(1), ContextCompat.getColor(this@MainActivity, R.color.tb_border))
+            setColor(if (light) Color.parseColor("#FFFFFF") else ContextCompat.getColor(this@MainActivity, R.color.tb_surface))
+            setStroke(dp(1), if (light) Color.parseColor("#240F172A") else ContextCompat.getColor(this@MainActivity, R.color.tb_border))
         }
 
         urlInputContainer.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(20).toFloat()
-            setColor(ContextCompat.getColor(this@MainActivity, R.color.tb_surface_elevated))
+            setColor(if (light) Color.parseColor("#EEF2F7") else ContextCompat.getColor(this@MainActivity, R.color.tb_surface_elevated))
         }
 
         btnTabs.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(8).toFloat()
             setColor(Color.TRANSPARENT)
-            setStroke(dp(2), ContextCompat.getColor(this@MainActivity, R.color.tb_text_primary))
+            setStroke(dp(2), uiTextPrimary())
         }
 
         recentsCloseAllBtn.background = GradientDrawable().apply {
@@ -1907,10 +2048,11 @@ class MainActivity : AppCompatActivity() {
         }
         btnTabs.text = tabManager.tabs.size.toString()
 
+        val light = isLightUi()
         if (showWallpaper) {
-            bottomDockOuter.setBackgroundColor(Color.parseColor("#2E070B14"))
+            bottomDockOuter.setBackgroundColor(if (light) Color.parseColor("#38F8FAFC") else Color.parseColor("#2E070B14"))
         } else {
-            bottomDockOuter.setBackgroundColor(ContextCompat.getColor(this, R.color.tb_background))
+            bottomDockOuter.setBackgroundColor(uiSurfaceSolid())
         }
 
         val dockBg = bottomBar.background as? GradientDrawable
@@ -1918,20 +2060,39 @@ class MainActivity : AppCompatActivity() {
             when {
                 active?.isIncognito == true && showWallpaper -> Color.parseColor("#992E1065")
                 active?.isIncognito == true -> Color.parseColor("#2E1065")
+                light && showWallpaper -> Color.parseColor("#CCF8FAFC")
+                light -> Color.parseColor("#FFFFFF")
                 showWallpaper -> Color.parseColor("#7A0E1523")
                 else -> ContextCompat.getColor(this, R.color.tb_surface)
             }
         )
         dockBg?.setStroke(
             dp(1),
-            if (showWallpaper) Color.parseColor("#44FFFFFF")
-            else ContextCompat.getColor(this, R.color.tb_border)
+            when {
+                light && showWallpaper -> Color.parseColor("#2E0F172A")
+                light -> Color.parseColor("#1F0F172A")
+                showWallpaper -> Color.parseColor("#44FFFFFF")
+                else -> ContextCompat.getColor(this, R.color.tb_border)
+            }
         )
         val inputBg = urlInputContainer.background as? GradientDrawable
         inputBg?.setColor(
-            if (showWallpaper) Color.parseColor("#501E293B")
-            else ContextCompat.getColor(this, R.color.tb_surface_elevated)
+            when {
+                light && showWallpaper -> Color.parseColor("#B8E2E8F0")
+                light -> Color.parseColor("#EEF2F7")
+                showWallpaper -> Color.parseColor("#501E293B")
+                else -> ContextCompat.getColor(this, R.color.tb_surface_elevated)
+            }
         )
+        val incognitoDock = active?.isIncognito == true
+        val dockFg = if (incognitoDock) Color.WHITE else uiTextPrimary()
+        val dockFgSub = if (incognitoDock) Color.parseColor("#DDD6FE") else uiTextSecondary()
+        btnTabs.setTextColor(dockFg)
+        (btnTabs.background as? GradientDrawable)?.setStroke(dp(2), dockFg)
+        btnHome.setColorFilter(dockFg)
+        urlSearchIcon.setColorFilter(dockFgSub)
+        urlInput.setTextColor(dockFg)
+        urlInput.setHintTextColor(if (incognitoDock) Color.parseColor("#C4B5FD") else uiTextMuted())
         if (!showWeb) {
             renderRecentEntries()
         }
@@ -1951,8 +2112,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderQuickSites() {
         quickSitesContainer.removeAllViews()
+        val isSimple = store.homeTemplate == BrowserStore.TEMPLATE_SIMPLE
+        if (::btnHomeEdit.isInitialized) {
+            btnHomeEdit.visibility = if (isSimple) View.GONE else View.VISIBLE
+        }
+        if (::homeGestureTip.isInitialized) {
+            homeGestureTip.text = if (isSimple) {
+                "Tap any app to open · Change template in Settings"
+            } else {
+                "Swipe rows left/right · Hold bottom bar 0.25s for tabs"
+            }
+        }
+        if (isSimple) {
+            homeEditMode = false
+            renderSimpleHomeGrid()
+            renderRecentEntries()
+            return
+        }
+
         val groups = store.getAccountGroups()
         val sites = store.getQuickSites()
+        val light = isLightUi()
 
         if (groups.isEmpty()) {
             val emptyCard = LinearLayout(this).apply {
@@ -1962,8 +2142,8 @@ class MainActivity : AppCompatActivity() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(18).toFloat()
-                    setColor(Color.parseColor("#E60E1523"))
-                    setStroke(dp(1), Color.parseColor("#33FFFFFF"), dp(5).toFloat(), dp(4).toFloat())
+                    setColor(uiCardFill(strong = true))
+                    setStroke(dp(1), uiCardStroke(), dp(5).toFloat(), dp(4).toFloat())
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1975,7 +2155,7 @@ class MainActivity : AppCompatActivity() {
                 text = "Clean Home — No tabs yet"
                 textSize = 15f
                 gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
+                setTextColor(uiTextPrimary())
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             })
 
@@ -1983,7 +2163,7 @@ class MainActivity : AppCompatActivity() {
                 text = "Create your own account tabs and add only the apps you want."
                 textSize = 12f
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#94A3B8"))
+                setTextColor(uiTextMuted())
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2012,7 +2192,7 @@ class MainActivity : AppCompatActivity() {
                 text = "Restore Default Tabs"
                 textSize = 12f
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#60A5FA"))
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.tb_accent))
                 setPadding(dp(12), dp(10), dp(12), dp(4))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -2060,7 +2240,7 @@ class MainActivity : AppCompatActivity() {
                         0f, 0f,
                         0f, 0f
                     )
-                    setColor(if (hasActiveWallpaper) Color.parseColor("#660E1523") else Color.parseColor("#0E1523"))
+                    setColor(uiCardFill(strong = true))
                     setStroke(dp(1), withAlpha(groupColor, 215))
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -2084,7 +2264,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 12f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setTextColor(Color.WHITE)
+                setTextColor(uiTextPrimary())
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
 
@@ -2101,7 +2281,7 @@ class MainActivity : AppCompatActivity() {
                         dp(18).toFloat(), dp(18).toFloat(),
                         dp(18).toFloat(), dp(18).toFloat()
                     )
-                    setColor(if (hasActiveWallpaper) Color.parseColor("#580E1523") else Color.parseColor("#F00E1523"))
+                    setColor(uiCardFill())
                     setStroke(dp(1), withAlpha(groupColor, 205))
                 }
                 elevation = dp(3).toFloat()
@@ -2243,7 +2423,7 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    setTextColor(Color.parseColor("#E2E8F0"))
+                    setTextColor(if (light) Color.parseColor("#1E293B") else Color.parseColor("#E2E8F0"))
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2283,7 +2463,7 @@ class MainActivity : AppCompatActivity() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(15).toFloat()
-                    setColor(Color.parseColor("#0FFFFFFF"))
+                    setColor(if (light) Color.parseColor("#120F172A") else Color.parseColor("#0FFFFFFF"))
                     setStroke(dp(1), withAlpha(groupColor, 140), dp(4).toFloat(), dp(3).toFloat())
                 }
                 layoutParams = LinearLayout.LayoutParams(dp(50), dp(50))
@@ -2291,7 +2471,7 @@ class MainActivity : AppCompatActivity() {
 
             val plusIcon = ImageView(this).apply {
                 setImageResource(R.drawable.ic_nav_plus)
-                setColorFilter(Color.parseColor("#CBD5E1"))
+                setColorFilter(uiTextSecondary())
                 layoutParams = FrameLayout.LayoutParams(dp(20), dp(20)).apply {
                     gravity = Gravity.CENTER
                 }
@@ -2302,7 +2482,7 @@ class MainActivity : AppCompatActivity() {
                 text = "Add"
                 textSize = 10.5f
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#94A3B8"))
+                setTextColor(uiTextMuted())
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2326,6 +2506,178 @@ class MainActivity : AppCompatActivity() {
         renderRecentEntries()
     }
 
+    /**
+     * Clean first-time Home Screen (NO account folders):
+     * Shows ONLY built-in apps (YT Music, Turbo Saver, Exam Studio) + real YouTube + Google.
+     */
+    private fun renderSimpleHomeGrid() {
+        val light = isLightUi()
+        val labelColor = if (light) Color.parseColor("#1E293B") else Color.parseColor("#F1F5F9")
+
+        val cardContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(12), dp(22), dp(12), dp(20))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(24).toFloat()
+                setColor(uiCardFill())
+                setStroke(dp(1), uiCardStroke())
+            }
+            elevation = if (light) dp(2).toFloat() else dp(4).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10); bottomMargin = dp(8) }
+        }
+
+        val simpleItems = listOf(
+            Triple("YT Music", BrowserStore.APP_URI_YT_MUSIC, "#FF0033" to R.drawable.ic_youtube_music),
+            Triple("Turbo Saver", BrowserStore.APP_URI_TURBO_SAVER, "#0EA5E9" to R.drawable.ic_turbo_saver),
+            Triple("Exam Studio", BrowserStore.APP_URI_EXAM_STUDIO, "#10B981" to R.drawable.ic_exam_studio),
+            Triple("YouTube", "https://www.youtube.com", null),
+            Triple("Google", "https://www.google.com", null)
+        )
+
+        // Row 1: 3 built-in apps | Row 2: Real YouTube + Google centered cleanly
+        val rows = listOf(simpleItems.take(3), simpleItems.drop(3))
+        rows.forEachIndexed { rIdx, rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { if (rIdx > 0) topMargin = dp(18) }
+            }
+
+            rowItems.forEach { (title, uri, builtInMeta) ->
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(16).toFloat()
+                        setColor(Color.TRANSPARENT)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(96), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = dp(4)
+                        marginEnd = dp(4)
+                    }
+                    setOnClickListener {
+                        if (builtInMeta != null) {
+                            openBuiltInApp(uri)
+                        } else {
+                            navigateSite(
+                                QuickSite(
+                                    id = "simple-$title",
+                                    name = title,
+                                    url = uri,
+                                    profileId = "default",
+                                    profileLabel = "",
+                                    groupId = ""
+                                )
+                            )
+                        }
+                    }
+                }
+
+                val iconFrame = FrameLayout(this).apply {
+                    clipToOutline = true
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(18).toFloat()
+                        setColor(
+                            if (builtInMeta != null) Color.parseColor(builtInMeta.first)
+                            else FaviconLoader.brandColorFor(uri)
+                        )
+                        setStroke(
+                            dp(1),
+                            if (light) Color.parseColor("#1F0F172A") else Color.parseColor("#38FFFFFF")
+                        )
+                    }
+                    elevation = dp(3).toFloat()
+                    layoutParams = LinearLayout.LayoutParams(dp(60), dp(60))
+                }
+
+                val letterFallback = TextView(this).apply {
+                    text = title.firstOrNull()?.uppercase() ?: "A"
+                    textSize = 22f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                }
+
+                val iconView = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding(
+                        if (builtInMeta != null) dp(6) else dp(11),
+                        if (builtInMeta != null) dp(6) else dp(11),
+                        if (builtInMeta != null) dp(6) else dp(11),
+                        if (builtInMeta != null) dp(6) else dp(11)
+                    )
+                    visibility = View.GONE
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                }
+
+                iconFrame.addView(letterFallback)
+                iconFrame.addView(iconView)
+
+                if (builtInMeta != null) {
+                    letterFallback.visibility = View.GONE
+                    iconView.setImageResource(builtInMeta.second)
+                    iconView.visibility = View.VISIBLE
+                } else {
+                    FaviconLoader.loadInto(uri, iconView) {
+                        iconFrame.background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = dp(18).toFloat()
+                            setColor(Color.WHITE)
+                            setStroke(
+                                dp(1),
+                                if (light) Color.parseColor("#240F172A") else Color.parseColor("#38FFFFFF")
+                            )
+                        }
+                        letterFallback.visibility = View.GONE
+                        iconView.visibility = View.VISIBLE
+                    }
+                }
+
+                val label = TextView(this).apply {
+                    text = title
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(labelColor)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(7) }
+                }
+
+                cell.addView(iconFrame)
+                cell.addView(label)
+                row.addView(cell)
+            }
+
+            cardContainer.addView(row)
+        }
+
+        quickSitesContainer.addView(cardContainer)
+    }
+
     private fun toggleHomeEditMode() {
         homeEditMode = !homeEditMode
         updateHomeEditButtonUi()
@@ -2339,7 +2691,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateHomeEditButtonUi() {
         val accent = ContextCompat.getColor(this, R.color.tb_accent)
-        val muted = ContextCompat.getColor(this, R.color.tb_text_secondary)
+        val muted = uiTextSecondary()
         if (homeEditMode) {
             btnHomeEdit.alpha = 1f
             btnHomeEdit.setColorFilter(accent)
@@ -2349,7 +2701,7 @@ class MainActivity : AppCompatActivity() {
                 setStroke(dp(1), withAlpha(accent, 180))
             }
         } else {
-            btnHomeEdit.alpha = 0.72f
+            btnHomeEdit.alpha = 0.78f
             btnHomeEdit.setColorFilter(muted)
             btnHomeEdit.background = null
         }
@@ -2575,10 +2927,8 @@ class MainActivity : AppCompatActivity() {
         recentSectionTitle.text = if (bookmarks.isNotEmpty()) "Bookmarks" else "Recently Visited"
         recentSitesContainer.removeAllViews()
 
-        val surfaceColor = ContextCompat.getColor(this, R.color.tb_surface)
-        val borderColor = ContextCompat.getColor(this, R.color.tb_border)
-        val textPrimary = ContextCompat.getColor(this, R.color.tb_text_primary)
-        val textSecondary = ContextCompat.getColor(this, R.color.tb_text_secondary)
+        val textPrimary = uiTextPrimary()
+        val textSecondary = uiTextSecondary()
 
         entries.take(4).forEach { entry ->
             val card = LinearLayout(this).apply {
@@ -2587,8 +2937,8 @@ class MainActivity : AppCompatActivity() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(16).toFloat()
-                    setColor(if (hasActiveWallpaper) Color.parseColor("#580F172A") else surfaceColor)
-                    setStroke(dp(1), if (hasActiveWallpaper) Color.parseColor("#38FFFFFF") else borderColor)
+                    setColor(uiCardFill())
+                    setStroke(dp(1), uiCardStroke())
                 }
                 setPadding(dp(12), dp(10), dp(14), dp(10))
                 layoutParams = LinearLayout.LayoutParams(
@@ -3109,10 +3459,8 @@ class MainActivity : AppCompatActivity() {
         if (hasActiveWallpaper) {
             appWallpaperBg.visibility = View.VISIBLE
             appWallpaperScrim.visibility = View.VISIBLE
-            settingsOverlay.setBackgroundColor(Color.parseColor("#38050912"))
-        } else {
-            settingsOverlay.setBackgroundColor(Color.parseColor("#F5070A10"))
         }
+        settingsOverlay.setBackgroundColor(uiOverlayBgColor())
         settingsOverlay.alpha = 0f
         settingsOverlay.visibility = View.VISIBLE
         settingsOverlay.bringToFront()
@@ -3139,10 +3487,8 @@ class MainActivity : AppCompatActivity() {
         if (hasActiveWallpaper) {
             appWallpaperBg.visibility = View.VISIBLE
             appWallpaperScrim.visibility = View.VISIBLE
-            appsHubOverlay.setBackgroundColor(Color.parseColor("#38050912"))
-        } else {
-            appsHubOverlay.setBackgroundColor(Color.parseColor("#F5070A10"))
         }
+        appsHubOverlay.setBackgroundColor(uiOverlayBgColor())
         appsHubOverlay.alpha = 0f
         appsHubOverlay.visibility = View.VISIBLE
         appsHubOverlay.bringToFront()
@@ -3179,8 +3525,8 @@ class MainActivity : AppCompatActivity() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(20).toFloat()
-                    setColor(if (hasActiveWallpaper) Color.parseColor("#6E0E1523") else Color.parseColor("#E6111827"))
-                    setStroke(dp(1), if (hasActiveWallpaper) Color.parseColor("#3DFFFFFF") else Color.parseColor("#2A3A52"))
+                    setColor(uiCardFill(strong = true))
+                    setStroke(dp(1), uiCardStroke())
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -3211,7 +3557,7 @@ class MainActivity : AppCompatActivity() {
             titleRow.addView(TextView(this).apply {
                 text = app.name
                 textSize = 16.5f
-                setTextColor(Color.WHITE)
+                setTextColor(uiTextPrimary())
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             })
             titleRow.addView(TextView(this).apply {
@@ -3235,7 +3581,7 @@ class MainActivity : AppCompatActivity() {
             infoCol.addView(TextView(this).apply {
                 text = app.subtitle
                 textSize = 12f
-                setTextColor(Color.parseColor("#CBD5E1"))
+                setTextColor(uiTextSecondary())
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -3245,7 +3591,7 @@ class MainActivity : AppCompatActivity() {
                 infoCol.addView(TextView(this).apply {
                     text = "Added in: ${addedGroups.joinToString(", ")}"
                     textSize = 11f
-                    setTextColor(Color.parseColor("#34D399"))
+                    setTextColor(Color.parseColor(if (isLightUi()) "#059669" else "#34D399"))
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -3270,14 +3616,14 @@ class MainActivity : AppCompatActivity() {
                 text = "+ Add to Account"
                 textSize = 13f
                 gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
+                setTextColor(uiTextPrimary())
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(12).toFloat()
-                    setColor(Color.parseColor("#38FFFFFF"))
-                    setStroke(dp(1), Color.parseColor("#4DFFFFFF"))
+                    setColor(if (isLightUi()) Color.parseColor("#180F172A") else Color.parseColor("#38FFFFFF"))
+                    setStroke(dp(1), if (isLightUi()) Color.parseColor("#280F172A") else Color.parseColor("#4DFFFFFF"))
                 }
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginEnd = dp(8)
@@ -3315,7 +3661,7 @@ class MainActivity : AppCompatActivity() {
             text = "More built-in ad-free apps coming soon"
             textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(uiTextMuted())
             setPadding(0, dp(14), 0, dp(8))
         })
     }
@@ -3375,13 +3721,28 @@ class MainActivity : AppCompatActivity() {
             else -> "OFF"
         }
 
+        val templateStatus = if (store.homeTemplate == BrowserStore.TEMPLATE_SIMPLE) "Simple" else "Accounts"
+        val themeStatus = if (store.darkMode) "Dark" else "Light"
+
         val items = listOf(
+            Triple("Home Template", "Simple (no accounts) or Multi-Account groups", templateStatus) to {
+                showHomeTemplatePickerDialog()
+            },
+            Triple("Theme Mode", "Switch between Dark and Light appearance", themeStatus) to {
+                store.darkMode = !store.darkMode
+                styleDockAndRecentsChrome()
+                applyWallpaperUi()
+                renderQuickSites()
+                renderSettingsOverlayItems()
+                syncUi()
+                Toast.makeText(this, "${if (store.darkMode) "Dark" else "Light"} mode enabled", Toast.LENGTH_SHORT).show()
+            },
+            Triple("Background Wallpaper", "10 built-in HD themes or gallery photo", currentWallpaperLabel()) to {
+                showWallpaperPickerDialog()
+            },
             Triple("Manage Spaces & Apps", "Edit, rename, reorder & delete account rows", "") to {
                 closeSettingsOverlay()
                 showManageHomeDialog()
-            },
-            Triple("Background Wallpaper", "Built-in themes or upload photo from gallery", currentWallpaperLabel()) to {
-                showWallpaperPickerDialog()
             },
             Triple("New Tab", "Open a fresh browser tab", "") to {
                 closeSettingsOverlay()
@@ -3467,8 +3828,8 @@ class MainActivity : AppCompatActivity() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(16).toFloat()
-                    setColor(if (hasActiveWallpaper) Color.parseColor("#600E1523") else Color.parseColor("#E6111827"))
-                    setStroke(dp(1), if (hasActiveWallpaper) Color.parseColor("#30FFFFFF") else Color.parseColor("#243045"))
+                    setColor(uiCardFill())
+                    setStroke(dp(1), uiCardStroke())
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -3486,13 +3847,13 @@ class MainActivity : AppCompatActivity() {
             textStack.addView(TextView(this).apply {
                 text = title
                 textSize = 14.5f
-                setTextColor(Color.WHITE)
+                setTextColor(uiTextPrimary())
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             })
             textStack.addView(TextView(this).apply {
                 text = subtitle
                 textSize = 11.5f
-                setTextColor(Color.parseColor("#CBD5E1"))
+                setTextColor(uiTextSecondary())
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -3503,9 +3864,10 @@ class MainActivity : AppCompatActivity() {
             if (badge.isNotBlank()) {
                 val isOn = badge.startsWith("ON")
                 val badgeColor = when {
-                    badge == "Private" -> Color.parseColor("#A78BFA")
-                    badge == "OFF" -> Color.parseColor("#94A3B8")
-                    isOn -> Color.parseColor("#34D399")
+                    badge == "Private" -> Color.parseColor(if (isLightUi()) "#7C3AED" else "#A78BFA")
+                    badge == "OFF" -> uiTextMuted()
+                    badge == "Light" -> Color.parseColor("#D97706")
+                    isOn -> Color.parseColor(if (isLightUi()) "#059669" else "#34D399")
                     else -> accent
                 }
                 card.addView(TextView(this).apply {
@@ -3531,48 +3893,80 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showHomeTemplatePickerDialog() {
+        val options = arrayOf(
+            "Simple Home (Clean)\nBuilt-in apps + YouTube + Google (no accounts)",
+            "Accounts / Groups\nSeparate Account 1/2/3/Other login folders"
+        )
+        val checkedIdx = if (store.homeTemplate == BrowserStore.TEMPLATE_SIMPLE) 0 else 1
+        AlertDialog.Builder(this)
+            .setTitle("Home Screen Template")
+            .setSingleChoiceItems(options, checkedIdx) { dialog, which ->
+                val newTemplate = if (which == 0) BrowserStore.TEMPLATE_SIMPLE else BrowserStore.TEMPLATE_ACCOUNTS
+                store.homeTemplate = newTemplate
+                if (newTemplate == BrowserStore.TEMPLATE_SIMPLE) {
+                    homeEditMode = false
+                }
+                renderQuickSites()
+                renderSettingsOverlayItems()
+                syncUi()
+                dialog.dismiss()
+                Toast.makeText(
+                    this,
+                    if (which == 0) "Simple Home activated" else "Accounts template activated",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun currentWallpaperLabel(): String = when (store.wallpaperId) {
         BrowserStore.WALLPAPER_SUNSET -> "Sunset Lake"
         BrowserStore.WALLPAPER_AURORA -> "Aurora Peaks"
         BrowserStore.WALLPAPER_COSMIC -> "Cosmic Nebula"
         BrowserStore.WALLPAPER_NEON -> "Neon Rain"
-        BrowserStore.WALLPAPER_CUSTOM -> if (store.customWallpaperPath.isNotBlank() && File(store.customWallpaperPath).exists()) "Custom Photo" else "Default Dark"
-        else -> "Default Dark"
+        BrowserStore.WALLPAPER_SAKURA -> "Sakura Moon"
+        BrowserStore.WALLPAPER_ALPINE -> "Alpine Emerald"
+        BrowserStore.WALLPAPER_DESERT -> "Golden Desert"
+        BrowserStore.WALLPAPER_OCEAN -> "Biolum Ocean"
+        BrowserStore.WALLPAPER_CYBER -> "Cyber Tokyo"
+        BrowserStore.WALLPAPER_ABSTRACT -> "Silk Abstract"
+        BrowserStore.WALLPAPER_CUSTOM -> if (store.customWallpaperPath.isNotBlank() && File(store.customWallpaperPath).exists()) "Custom Photo" else if (isLightUi()) "Default Light" else "Default Dark"
+        else -> if (isLightUi()) "Default Light" else "Default Dark"
     }
 
     private fun applyWallpaperUi() {
         val wpId = store.wallpaperId
         var loaded = false
-        when (wpId) {
-            BrowserStore.WALLPAPER_SUNSET -> {
-                appWallpaperBg.setImageResource(R.drawable.wp_sunset_lake)
-                loaded = true
-            }
-            BrowserStore.WALLPAPER_AURORA -> {
-                appWallpaperBg.setImageResource(R.drawable.wp_aurora_peaks)
-                loaded = true
-            }
-            BrowserStore.WALLPAPER_COSMIC -> {
-                appWallpaperBg.setImageResource(R.drawable.wp_cosmic_nebula)
-                loaded = true
-            }
-            BrowserStore.WALLPAPER_NEON -> {
-                appWallpaperBg.setImageResource(R.drawable.wp_neon_rain)
-                loaded = true
-            }
-            BrowserStore.WALLPAPER_CUSTOM -> {
-                val path = store.customWallpaperPath
-                val file = if (path.isNotBlank()) File(path) else null
-                if (file != null && file.exists()) {
-                    try {
-                        val bmp = BitmapFactory.decodeFile(file.absolutePath)
-                        if (bmp != null) {
-                            appWallpaperBg.setImageBitmap(bmp)
-                            loaded = true
-                        }
-                    } catch (_: Exception) {
-                        loaded = false
+        val presetRes = when (wpId) {
+            BrowserStore.WALLPAPER_SUNSET -> R.drawable.wp_sunset_lake
+            BrowserStore.WALLPAPER_AURORA -> R.drawable.wp_aurora_peaks
+            BrowserStore.WALLPAPER_COSMIC -> R.drawable.wp_cosmic_nebula
+            BrowserStore.WALLPAPER_NEON -> R.drawable.wp_neon_rain
+            BrowserStore.WALLPAPER_SAKURA -> R.drawable.wp_sakura_moon
+            BrowserStore.WALLPAPER_ALPINE -> R.drawable.wp_alpine_emerald
+            BrowserStore.WALLPAPER_DESERT -> R.drawable.wp_golden_desert
+            BrowserStore.WALLPAPER_OCEAN -> R.drawable.wp_ocean_biolum
+            BrowserStore.WALLPAPER_CYBER -> R.drawable.wp_cyber_tokyo
+            BrowserStore.WALLPAPER_ABSTRACT -> R.drawable.wp_minimal_abstract
+            else -> 0
+        }
+        if (presetRes != 0) {
+            appWallpaperBg.setImageResource(presetRes)
+            loaded = true
+        } else if (wpId == BrowserStore.WALLPAPER_CUSTOM) {
+            val path = store.customWallpaperPath
+            val file = if (path.isNotBlank()) File(path) else null
+            if (file != null && file.exists()) {
+                try {
+                    val bmp = BitmapFactory.decodeFile(file.absolutePath)
+                    if (bmp != null) {
+                        appWallpaperBg.setImageBitmap(bmp)
+                        loaded = true
                     }
+                } catch (_: Exception) {
+                    loaded = false
                 }
             }
         }
@@ -3582,6 +3976,7 @@ class MainActivity : AppCompatActivity() {
             appWallpaperBg.visibility = View.GONE
             appWallpaperScrim.visibility = View.GONE
         }
+        applySystemThemeChrome()
         recentsDoneBtn.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(24).toFloat()
@@ -3589,14 +3984,10 @@ class MainActivity : AppCompatActivity() {
             setStroke(dp(1), Color.parseColor("#33FFFFFF"))
         }
         if (::settingsOverlay.isInitialized) {
-            settingsOverlay.setBackgroundColor(
-                if (loaded) Color.parseColor("#38050912") else Color.parseColor("#F5070A10")
-            )
+            settingsOverlay.setBackgroundColor(uiOverlayBgColor())
         }
         if (::appsHubOverlay.isInitialized) {
-            appsHubOverlay.setBackgroundColor(
-                if (loaded) Color.parseColor("#38050912") else Color.parseColor("#F5070A10")
-            )
+            appsHubOverlay.setBackgroundColor(uiOverlayBgColor())
         }
         if (::ytMusicController.isInitialized) {
             ytMusicController.refreshTheme()
@@ -3657,7 +4048,13 @@ class MainActivity : AppCompatActivity() {
             Triple(BrowserStore.WALLPAPER_SUNSET, "Sunset Lake", R.drawable.wp_sunset_lake),
             Triple(BrowserStore.WALLPAPER_AURORA, "Aurora Peaks", R.drawable.wp_aurora_peaks),
             Triple(BrowserStore.WALLPAPER_COSMIC, "Cosmic Nebula", R.drawable.wp_cosmic_nebula),
-            Triple(BrowserStore.WALLPAPER_NEON, "Neon Rain", R.drawable.wp_neon_rain)
+            Triple(BrowserStore.WALLPAPER_NEON, "Neon Rain", R.drawable.wp_neon_rain),
+            Triple(BrowserStore.WALLPAPER_SAKURA, "Sakura Moon", R.drawable.wp_sakura_moon),
+            Triple(BrowserStore.WALLPAPER_ALPINE, "Alpine Emerald", R.drawable.wp_alpine_emerald),
+            Triple(BrowserStore.WALLPAPER_DESERT, "Golden Desert", R.drawable.wp_golden_desert),
+            Triple(BrowserStore.WALLPAPER_OCEAN, "Biolum Ocean", R.drawable.wp_ocean_biolum),
+            Triple(BrowserStore.WALLPAPER_CYBER, "Cyber Tokyo", R.drawable.wp_cyber_tokyo),
+            Triple(BrowserStore.WALLPAPER_ABSTRACT, "Silk Abstract", R.drawable.wp_minimal_abstract)
         )
 
         var dialogRef: AlertDialog? = null
@@ -3668,14 +4065,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         val hint = TextView(this).apply {
-            text = "Pick a built-in wallpaper or upload your own photo from Gallery"
+            text = "10 built-in HD wallpapers · or upload your own photo from Gallery"
             textSize = 12f
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#64748B"))
             setPadding(0, 0, 0, dp(12))
         }
         root.addView(hint)
 
-        // 2x2 Thumbnail Grid for built-in wallpapers
+        // 2-column scrollable grid for all 10 built-in wallpapers
         for (rowStart in presets.indices step 2) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -3695,7 +4092,7 @@ class MainActivity : AppCompatActivity() {
                         setColor(Color.parseColor("#0F172A"))
                         setStroke(dp(if (isSelected) 2 else 1), if (isSelected) accentColor else Color.parseColor("#33FFFFFF"))
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(148), 1f).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(140), 1f).apply {
                         if (i == rowStart) marginEnd = dp(6) else marginStart = dp(6)
                     }
                     setOnClickListener {
@@ -3759,14 +4156,14 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply { addView(root) }
 
         dialogRef = AlertDialog.Builder(this)
-            .setTitle("Background Wallpaper")
+            .setTitle("Background Wallpaper (10)")
             .setView(scroll)
-            .setNeutralButton("Default Dark") { _, _ ->
+            .setNeutralButton("Default Solid") { _, _ ->
                 store.wallpaperId = BrowserStore.WALLPAPER_NONE
                 applyWallpaperUi()
                 renderQuickSites()
                 syncUi()
-                Toast.makeText(this, "Default dark background restored", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Default background restored", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Close", null)
             .create()

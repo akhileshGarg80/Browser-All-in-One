@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootShellFrame"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/tb_background">
@@ -115,6 +116,7 @@
                             android:paddingEnd="10dp">
 
                             <ImageView
+                                android:id="@+id/btnHomeAppsIcon"
                                 android:layout_width="13dp"
                                 android:layout_height="13dp"
                                 android:layout_marginEnd="5dp"
@@ -123,6 +125,7 @@
                                 android:tint="#FFFFFF" />
 
                             <TextView
+                                android:id="@+id/btnHomeAppsLabel"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Apps"
@@ -171,6 +174,7 @@
                                 android:src="@drawable/ic_launcher_turbo" />
 
                             <TextView
+                                android:id="@+id/homeBrandTitle"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
@@ -181,6 +185,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/homeBrandSubtitle"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -226,11 +231,12 @@
 
                         <!-- Subtle gesture tip at bottom of Home -->
                         <TextView
+                            android:id="@+id/homeGestureTip"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="22dp"
                             android:gravity="center"
-                            android:text="Swipe rows left/right · Hold bottom bar 0.25s for tabs"
+                            android:text="Tap any app to open · Hold bottom bar 0.25s for tabs"
                             android:textColor="#64748B"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -303,6 +309,7 @@
                         android:paddingEnd="4dp">
 
                         <ImageView
+                            android:id="@+id/urlSearchIcon"
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:layout_marginEnd="8dp"
@@ -520,6 +527,7 @@
                 android:paddingBottom="14dp">
 
                 <TextView
+                    android:id="@+id/settingsTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -592,6 +600,7 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/appsHubTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Turbo Apps"
@@ -600,10 +609,11 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/appsHubSubtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Built-in ad-free apps · Pin to any Account"
+                        android:text="Built-in ad-free apps · Open or pin to Home"
                         android:textColor="#CBD5E1"
                         android:textSize="11.5sp" />
                 </LinearLayout>

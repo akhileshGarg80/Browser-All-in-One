@@ -519,10 +519,9 @@ class YouTubeMusicPlayerController(
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     super.onScrolled(recyclerView, dx, dy)
-                    if (dy <= 0) return
                     val total = listLayoutManager.itemCount
                     val lastVisible = listLayoutManager.findLastVisibleItemPosition()
-                    if (total > 0 && lastVisible >= total - 7) {
+                    if (total > 0 && lastVisible >= total - 12) {
                         maybeTriggerLoadMore()
                     }
                 }
@@ -1152,9 +1151,12 @@ class YouTubeMusicPlayerController(
             feedHasMore = page.hasMore
             feedError = if (feedTracks.isEmpty()) page.error ?: "No songs found" else null
             if (activeTab == MusicTab.FEED) renderActiveTab()
-            // Top up immediately if first page came back sparse (< 18 unique tracks) so screen feels rich
-            if (added > 0 && feedTracks.size < 18 && feedHasMore) {
-                loadMoreFeed()
+            // Always auto-load more if first page didn't fill screen deeply enough
+            if (feedHasMore && (feedTracks.size < 24 || !listRecyclerView.canScrollVertically(1))) {
+                if (added > 0 || feedEmptyStreak < 3) {
+                    if (added == 0) feedEmptyStreak += 1 else feedEmptyStreak = 0
+                    loadMoreFeed()
+                }
             }
         }
     }
@@ -1219,6 +1221,17 @@ class YouTubeMusicPlayerController(
                 } else {
                     updateFooterOnly()
                 }
+                // Keep auto-loading right away if the viewport is still short or near the bottom
+                listRecyclerView.post {
+                    if (gen != feedGeneration || activeTab != MusicTab.FEED) return@post
+                    val total = listLayoutManager.itemCount
+                    val lastVis = listLayoutManager.findLastVisibleItemPosition()
+                    if (feedHasMore && feedLoadMoreError == null &&
+                        (feedTracks.size < 24 || !listRecyclerView.canScrollVertically(1) || lastVis >= total - 10)
+                    ) {
+                        loadMoreFeed()
+                    }
+                }
             }
         }
     }
@@ -1249,6 +1262,9 @@ class YouTubeMusicPlayerController(
             searchHasMore = page.hasMore
             searchError = if (searchTracks.isEmpty()) page.error ?: "No songs found" else null
             if (activeTab == MusicTab.SEARCH) renderActiveTab()
+            if (searchHasMore && searchTracks.size < 20) {
+                loadMoreSearch()
+            }
         }
     }
 
@@ -1599,12 +1615,23 @@ class YouTubeMusicPlayerController(
                 is ListItem.Header -> (holder as HeaderVH).text.text = item.title
                 is ListItem.Footer -> {
                     val vh = holder as FooterVH
-                    vh.spinner.visibility = if (item.isLoading) View.VISIBLE else View.GONE
+                    val autoReady = item.hasMore && item.errorText == null
+                    vh.spinner.visibility = if (item.isLoading || autoReady) View.VISIBLE else View.GONE
                     vh.label.text = when {
                         item.isLoading -> "Loading more songs... (${item.loadedCount} loaded)"
                         item.errorText != null -> "Couldn't load more · Tap to retry"
-                        item.hasMore -> "Load more songs (${item.loadedCount} loaded)"
+                        item.hasMore -> "Loading more songs... (${item.loadedCount} loaded)"
                         else -> "All ${item.loadedCount} songs loaded"
+                    }
+                    // Auto-trigger loading whenever the footer enters view (no manual tap needed!)
+                    if (autoReady && !item.isLoading) {
+                        vh.root.post {
+                            if (activeTab == MusicTab.FEED && !isLoadingFeed && !isLoadingMoreFeed && feedHasMore && feedLoadMoreError == null) {
+                                loadMoreFeed()
+                            } else if (activeTab == MusicTab.SEARCH && !isLoadingSearch && !isLoadingMoreSearch && searchHasMore && searchLoadMoreError == null) {
+                                loadMoreSearch()
+                            }
+                        }
                     }
                     vh.root.setOnClickListener {
                         if (activeTab == MusicTab.FEED && !isLoadingMoreFeed && feedHasMore) {

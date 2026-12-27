@@ -675,7 +675,7 @@ class ExamStudioController(
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(200)
+                    dp(260)
                 ).apply { bottomMargin = dp(10) }
             }
             val pad = signPadView ?: SignaturePadView(activity)
@@ -782,7 +782,7 @@ class ExamStudioController(
                     setPadding(dp(6), dp(6), dp(6), dp(6))
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
-                        dp(150)
+                        dp(195)
                     ).apply { bottomMargin = dp(10) }
                 }
                 padCard.addView(preview)
